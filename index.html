@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>期貨交易 — 微台指期工作台</title><style>
+body{margin:0;background:#0b0f17;color:#e6edf3;font-family:system-ui,"Noto Sans TC",sans-serif}
+header{padding:14px 16px}h1{font-size:20px;margin:0}.sub{color:#8b98a9;font-size:13px}
+.tabs{display:flex;gap:8px;padding:0 16px}.tabs button{flex:1;padding:10px;border:0;border-radius:10px;background:#161d2b;color:#c9d4e3}
+.tabs button.on{background:#24314a;color:#fff}
+.card{margin:12px 16px;background:#111827;border-radius:14px;padding:14px}
+canvas{width:100%;height:320px;display:block}
+.btn{padding:10px 14px;border:0;border-radius:10px;background:#24314a;color:#fff;margin:4px}
+.btn.red{background:#b91c1c}.btn.green{background:#166534}
+#log{font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap;max-height:260px;overflow:auto}
+.big{font-size:34px;font-weight:700}.warn{color:#fbbf24;font-size:13px}.muted{color:#8b98a9;font-size:13px}
+</style></head><body>
+<header><h1>期貨交易</h1><div class="sub">微台指期 · 期交所公開行情 · 紙上演練重播（不連券商、不真實下單）</div></header>
+<div class="tabs"><button id="tabDyn" class="on" onclick="show('dyn')">動態行情</button><button id="tabRep" onclick="show('rep')">Replay</button></div>
+<section id="dyn" class="card"><div class="muted">微臺指期近月 TMF</div><div class="big" id="qPrice">—</div>
+<div id="qInfo" class="muted">嘗試連到期交所公開報價…</div>
+<p class="warn" id="qWarn"></p>
+<button class="btn" onclick="fetchQuote()">立即更新</button>
+<a class="btn" style="text-decoration:none" href="https://mis.taifex.com.tw/futures/" target="_blank" rel="noopener">期交所行情資訊網 ↗</a>
+<p class="muted">說明：GitHub Pages 是靜態網站、沒有伺服器。瀏覽器直接抓期交所 API 常被 CORS／來源限制擋下；抓不到時本頁誠實標示、不造價，動態 K 線完整版在 Muse「期貨交易」Space（伺服器每分鐘取樣）。</p></section>
+<section id="rep" class="card" style="display:none">
+<div class="muted">歷史重播：2026-12-15 TMF202612 真實 60 根 5 分K（期交所逐筆切棒）· 已揭露 <span id="cnt">0</span>/60</div>
+<canvas id="cv" width="900" height="360"></canvas>
+<div>
+<button class="btn" onclick="step()">下一棒</button><button class="btn" onclick="stepN(5)">+5 棒</button>
+<button class="btn" id="playBtn" onclick="togglePlay()">播放</button>
+<button class="btn green" onclick="enable()">啟用紙上演練</button>
+<button class="btn red" onclick="stopNew()">停新倉</button>
+<button class="btn" onclick="reset()">重置</button></div>
+<div id="state" class="muted"></div>
+<h3>Agent 執行紀錄</h3><div id="log"></div>
+<p class="muted">規則：10:45 方向（收盤 vs 日開盤，窄幅/同價中立）→ 下一根開盤模擬進場 → 13:00 出場訊號、下一根出場；費用進12/出13。觀察模式零成交；停新倉取消待成交意圖、不假平倉。</p>
+</section>
+<script>
+const BARS=[{"t": "08:50", "o": 36706, "h": 36785, "l": 36614, "c": 36663, "v": 7592}, {"t": "08:55", "o": 36663, "h": 36673, "l": 36432, "c": 36439, "v": 6850}, {"t": "09:00", "o": 36443, "h": 36579, "l": 36430, "c": 36527, "v": 5022}, {"t": "09:05", "o": 36530, "h": 36586, "l": 36243, "c": 36558, "v": 15032}, {"t": "09:10", "o": 36565, "h": 36679, "l": 36512, "c": 36659, "v": 9060}, {"t": "09:15", "o": 36665, "h": 36686, "l": 36527, "c": 36571, "v": 6337}, {"t": "09:20", "o": 36565, "h": 36582, "l": 36357, "c": 36426, "v": 7913}, {"t": "09:25", "o": 36430, "h": 36509, "l": 36362, "c": 36423, "v": 4862}, {"t": "09:30", "o": 36421, "h": 36547, "l": 36340, "c": 36344, "v": 5902}, {"t": "09:35", "o": 36347, "h": 36431, "l": 36300, "c": 36311, "v": 5029}, {"t": "09:40", "o": 36310, "h": 36366, "l": 36163, "c": 36318, "v": 7730}, {"t": "09:45", "o": 36320, "h": 36413, "l": 36281, "c": 36365, "v": 5065}, {"t": "09:50", "o": 36367, "h": 36444, "l": 36238, "c": 36254, "v": 4859}, {"t": "09:55", "o": 36251, "h": 36338, "l": 36193, "c": 36217, "v": 4018}, {"t": "10:00", "o": 36213, "h": 36285, "l": 36110, "c": 36117, "v": 4721}, {"t": "10:05", "o": 36117, "h": 36176, "l": 36013, "c": 36039, "v": 6374}, {"t": "10:10", "o": 36045, "h": 36246, "l": 36039, "c": 36112, "v": 6308}, {"t": "10:15", "o": 36115, "h": 36159, "l": 36057, "c": 36114, "v": 3913}, {"t": "10:20", "o": 36118, "h": 36224, "l": 36084, "c": 36208, "v": 3703}, {"t": "10:25", "o": 36213, "h": 36284, "l": 36185, "c": 36282, "v": 4541}, {"t": "10:30", "o": 36277, "h": 36337, "l": 36250, "c": 36255, "v": 4317}, {"t": "10:35", "o": 36258, "h": 36369, "l": 36252, "c": 36364, "v": 3296}, {"t": "10:40", "o": 36364, "h": 36368, "l": 36213, "c": 36216, "v": 3243}, {"t": "10:45", "o": 36220, "h": 36268, "l": 36144, "c": 36200, "v": 3437}, {"t": "10:50", "o": 36198, "h": 36268, "l": 36159, "c": 36262, "v": 2577}, {"t": "10:55", "o": 36259, "h": 36270, "l": 36211, "c": 36231, "v": 1449}, {"t": "11:00", "o": 36230, "h": 36296, "l": 36187, "c": 36217, "v": 2232}, {"t": "11:05", "o": 36214, "h": 36229, "l": 36136, "c": 36194, "v": 2562}, {"t": "11:10", "o": 36188, "h": 36324, "l": 36188, "c": 36215, "v": 2988}, {"t": "11:15", "o": 36219, "h": 36315, "l": 36214, "c": 36276, "v": 2003}, {"t": "11:20", "o": 36278, "h": 36293, "l": 36163, "c": 36177, "v": 2104}, {"t": "11:25", "o": 36173, "h": 36248, "l": 36157, "c": 36182, "v": 1485}, {"t": "11:30", "o": 36179, "h": 36186, "l": 36140, "c": 36157, "v": 1773}, {"t": "11:35", "o": 36163, "h": 36169, "l": 36071, "c": 36073, "v": 2350}, {"t": "11:40", "o": 36078, "h": 36158, "l": 36070, "c": 36128, "v": 2096}, {"t": "11:45", "o": 36127, "h": 36156, "l": 36115, "c": 36124, "v": 1230}, {"t": "11:50", "o": 36120, "h": 36176, "l": 36098, "c": 36109, "v": 1595}, {"t": "11:55", "o": 36110, "h": 36137, "l": 36083, "c": 36135, "v": 1238}, {"t": "12:00", "o": 36138, "h": 36146, "l": 36090, "c": 36099, "v": 1070}, {"t": "12:05", "o": 36102, "h": 36113, "l": 36064, "c": 36079, "v": 1381}, {"t": "12:10", "o": 36076, "h": 36098, "l": 36045, "c": 36050, "v": 1353}, {"t": "12:15", "o": 36050, "h": 36066, "l": 35982, "c": 36005, "v": 3590}, {"t": "12:20", "o": 36008, "h": 36064, "l": 35996, "c": 36023, "v": 1981}, {"t": "12:25", "o": 36018, "h": 36034, "l": 35980, "c": 35989, "v": 1715}, {"t": "12:30", "o": 35989, "h": 36046, "l": 35977, "c": 35984, "v": 1570}, {"t": "12:35", "o": 35987, "h": 36116, "l": 35978, "c": 36080, "v": 2963}, {"t": "12:40", "o": 36080, "h": 36122, "l": 36040, "c": 36041, "v": 1998}, {"t": "12:45", "o": 36039, "h": 36099, "l": 36030, "c": 36062, "v": 1374}, {"t": "12:50", "o": 36058, "h": 36111, "l": 36008, "c": 36040, "v": 1759}, {"t": "12:55", "o": 36037, "h": 36046, "l": 35967, "c": 35970, "v": 1725}, {"t": "13:00", "o": 35972, "h": 36054, "l": 35972, "c": 36030, "v": 1677}, {"t": "13:05", "o": 36029, "h": 36098, "l": 36007, "c": 36042, "v": 1687}, {"t": "13:10", "o": 36042, "h": 36144, "l": 36013, "c": 36140, "v": 2454}, {"t": "13:15", "o": 36136, "h": 36165, "l": 36066, "c": 36080, "v": 2565}, {"t": "13:20", "o": 36080, "h": 36098, "l": 36033, "c": 36075, "v": 1551}, {"t": "13:25", "o": 36075, "h": 36111, "l": 36060, "c": 36111, "v": 1213}, {"t": "13:30", "o": 36111, "h": 36127, "l": 36061, "c": 36086, "v": 1473}, {"t": "13:35", "o": 36089, "h": 36100, "l": 36010, "c": 36041, "v": 2002}, {"t": "13:40", "o": 36042, "h": 36049, "l": 35980, "c": 35987, "v": 1561}, {"t": "13:45", "o": 35987, "h": 36010, "l": 35962, "c": 35976, "v": 2754}];
+function show(id){dyn.style.display=id=='dyn'?'':'none';rep.style.display=id=='rep'?'':'none';tabDyn.className=id=='dyn'?'on':'';tabRep.className=id=='rep'?'on':'';draw();}
+async function fetchQuote(){
+ qInfo.textContent='更新中…';
+ try{
+  const r=await fetch('https://mis.taifex.com.tw/futures/api/getQuoteList',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({MarketType:'0',SymbolType:'F',KindID:'1',CID:'TMF',ExpireMonth:'',RowSize:'全部',PageNo:'',SortColumn:'',AscDesc:'A'})});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();const q=(j.RtData&&j.RtData.QuoteList||[]).find(x=>x.CLastPrice);
+  if(!q)throw new Error('無報價');
+  qPrice.textContent=Number(q.CLastPrice).toLocaleString();qWarn.textContent='';
+  qInfo.textContent=q.DispCName+' 資料時間 '+(q.CDate||'')+' '+(q.CTime||'');
+ }catch(e){qWarn.textContent='瀏覽器抓不到期交所報價（'+e.message+'，多為 CORS/來源限制），顯示不了即時價、不造價。請用上方外連或 Muse Space 版。';qInfo.textContent='';}
+}
+fetchQuote();
+let idx=0,enabled=false,stopped=false,pending=null,pos=null,realized=0,playing=null,logs=[];
+function log(s){logs.push(s);document.getElementById('log').textContent=logs.join('\n');}
+function reset(){idx=0;enabled=false;stopped=false;pending=null;pos=null;realized=0;logs=[];log('重置：觀察模式，零成交');upd();}
+function enable(){enabled=true;stopped=false;log('人工啟用紙上演練（不回填先前觀察期）');upd();}
+function stopNew(){stopped=true;if(pending){log('停新倉：取消待成交意圖 '+pending.dir);pending=null;}else log('停新倉：已禁止新倉，既有持倉不假平倉');upd();}
+function togglePlay(){if(playing){clearInterval(playing);playing=null;playBtn.textContent='播放';}else{playing=setInterval(()=>{if(idx>=60)togglePlay();else step();},600);playBtn.textContent='暫停';}}
+function stepN(n){for(let i=0;i<n;i++)step();}
+function step(){
+ if(idx>=60){log('資料到尾端');return;}
+ const b=BARS[idx];idx++;
+ if(pending&&pending.at===idx-1){const fee=12;pos={dir:pending.dir,price:b.o,fee};log(b.t+' 模擬進場 '+pos.dir+' @'+b.o+' 費'+fee);pending=null;}
+ if(pos&&pos.exitAt===idx-1){const pts=pos.dir=='LONG'?b.o-pos.price:pos.price-b.o;const net=pts*10-pos.fee-13;realized+=net;log(b.t+' 模擬出場 @'+b.o+' 淨損益 '+net);pos=null;}
+ if(b.t=='10:45'){
+   const open=BARS[0].o,win=BARS.slice(0,idx),hi=Math.max(...win.map(x=>x.h)),lo=Math.min(...win.map(x=>x.l));
+   let dir='NEUTRAL';if((hi-lo)/b.c>0.005)dir=b.c>open?'LONG':(b.c<open?'SHORT':'NEUTRAL');
+   log('10:45 方向判斷：'+dir+'（收 '+b.c+' vs 日開 '+open+'）');
+   if(dir!='NEUTRAL'){if(enabled&&!stopped){pending={dir,at:idx};log('待成交意圖：下一根開盤進場');}else log('觀察/停新倉：不產生新倉意圖');}
+ }
+ if(b.t=='13:00'&&pos){pos.exitAt=idx;log('13:00 出場訊號：下一根開盤出場');}
+ upd();
+}
+function upd(){cnt.textContent=idx;state.textContent='模式：'+(enabled?(stopped?'已停新倉':'紙上演練中'):'觀察（零成交）')+'｜持倉：'+(pos?pos.dir+' @'+pos.price:'無')+'｜已實現：'+realized;draw();}
+function draw(){
+ const c=document.getElementById('cv'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+ const data=BARS.slice(0,idx);if(!data.length)return;
+ const hi=Math.max(...data.map(b=>b.h)),lo=Math.min(...data.map(b=>b.l)),pad=(hi-lo)*0.1||10;
+ const Y=v=>20+(hi+pad-v)/(hi-lo+2*pad)*280,w=c.width/60;
+ data.forEach((b,i)=>{const cx=i*w+w/2,col=b.c>=b.o?'#ef4444':'#22c55e';x.strokeStyle=col;x.fillStyle=col;
+  x.beginPath();x.moveTo(cx,Y(b.h));x.lineTo(cx,Y(b.l));x.stroke();
+  const y1=Y(Math.max(b.o,b.c)),y2=Y(Math.min(b.o,b.c));x.fillRect(cx-w*0.3,y1,w*0.6,Math.max(2,y2-y1));});
+ x.fillStyle='#8b98a9';x.font='13px sans-serif';x.fillText(hi.toLocaleString(),6,18);x.fillText(lo.toLocaleString(),6,318);
+ x.fillText(data[0].t,6,345);x.fillText(data[data.length-1].t,c.width-50,345);
+}
+reset();
+</script></body></html>
