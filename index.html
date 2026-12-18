@@ -32,14 +32,23 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;borde
 <div id="state" class="muted"></div><h3>Agent 執行紀錄</h3><div id="log"></div>
 <p class="muted">規則：10:45 方向（收盤 vs 日開盤，窄幅/同價中立）→ 下一根開盤模擬進場 → 13:00 出場訊號、下一根出場；費用進12/出13。狀態存瀏覽器，重新整理後暫停且禁新倉。</p></section>
 
-<section id="k" class="card" style="display:none"><div class="muted">2026-12-17 TMF202701 5分K 明細</div><div id="ktable"></div></section>
+<section id="k" class="card" style="display:none">
+<div class="muted" id="kTitle">K棒資料來自 tmf-api（期交所逐筆切5分K）</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+<select id="kDate" class="btn" onchange="loadBars()"></select>
+<select id="kSession" class="btn" onchange="loadBars()"><option value="day">日盤</option><option value="night">夜盤</option></select>
+<button class="btn" onclick="loadBars()">重新載入</button></div>
+<div class="muted" id="kInfo">載入日期清單中…</div>
+<canvas id="cvK" width="900" height="380"></canvas>
+<p class="warn" id="kWarn"></p><div id="ktable"></div></section>
 
 <section id="acc" class="card" style="display:none"><h3>驗收清單</h3><div id="checks"></div>
 <p class="muted">流程：觀察零成交 → 啟用 → 待成交時停新倉 → 重新整理後仍暫停禁新倉、無重複成交。</p></section>
 
-<script>
+<script src="config.js"></script><script>
+const API_BASE=(window.TMF_CONFIG&&window.TMF_CONFIG.API_BASE)||"https://tmf-api-awf53zwipa-de.a.run.app";
 const DYN=[["08:50", 38077, 38077, 37712, 37728, 12667], ["08:55", 37722, 37765, 37653, 37686, 6713], ["09:00", 37693, 37804, 37670, 37788, 4768], ["09:05", 37777, 38000, 37688, 38000, 13086], ["09:10", 38000, 38184, 37871, 38006, 14249], ["09:15", 38007, 38178, 37962, 38127, 8778], ["09:20", 38127, 38157, 38000, 38014, 9063], ["09:25", 38021, 38108, 37937, 38108, 7406], ["09:30", 38101, 38160, 38070, 38120, 4913], ["09:35", 38114, 38207, 38068, 38190, 6432], ["09:40", 38191, 38287, 38157, 38192, 6587], ["09:45", 38192, 38304, 38144, 38272, 6165], ["09:50", 38269, 38274, 38190, 38269, 4152], ["09:55", 38269, 38375, 38253, 38357, 5647], ["10:00", 38354, 38386, 38288, 38382, 4107], ["10:05", 38380, 38396, 38281, 38297, 3895], ["10:10", 38303, 38358, 38272, 38282, 3445], ["10:15", 38284, 38300, 38159, 38180, 6137], ["10:20", 38178, 38221, 38107, 38113, 5293], ["10:25", 38116, 38208, 38113, 38161, 2823], ["10:30", 38167, 38230, 38148, 38185, 2760], ["10:35", 38184, 38197, 38053, 38189, 5740], ["10:40", 38190, 38331, 38182, 38323, 5189], ["10:45", 38324, 38355, 38272, 38345, 3240], ["10:50", 38347, 38357, 38259, 38266, 2662], ["10:55", 38267, 38283, 38194, 38272, 2733], ["11:00", 38272, 38305, 38245, 38260, 1757], ["11:05", 38262, 38285, 38236, 38278, 1196], ["11:10", 38280, 38290, 38254, 38281, 909], ["11:15", 38283, 38338, 38266, 38320, 2143], ["11:20", 38322, 38333, 38253, 38254, 1378], ["11:25", 38252, 38262, 38170, 38191, 3194], ["11:30", 38187, 38242, 38187, 38223, 1713], ["11:35", 38223, 38273, 38199, 38226, 1695], ["11:40", 38234, 38270, 38206, 38251, 1425], ["11:45", 38248, 38302, 38222, 38292, 1623], ["11:50", 38289, 38320, 38252, 38264, 1563], ["11:55", 38263, 38310, 38218, 38300, 1635], ["12:00", 38300, 38337, 38258, 38326, 1815], ["12:05", 38324, 38380, 38307, 38337, 2979], ["12:10", 38340, 38348, 38309, 38318, 1119], ["12:15", 38313, 38360, 38301, 38350, 1292], ["12:20", 38351, 38400, 38325, 38392, 3359], ["12:25", 38389, 38408, 38354, 38360, 1589], ["12:30", 38359, 38425, 38350, 38423, 1640], ["12:35", 38422, 38434, 38383, 38425, 1969], ["12:40", 38427, 38444, 38398, 38438, 1709], ["12:45", 38440, 38498, 38425, 38452, 2975], ["12:50", 38453, 38468, 38390, 38390, 2054], ["12:55", 38391, 38422, 38377, 38379, 2143], ["13:00", 38378, 38391, 38320, 38322, 2461], ["13:05", 38323, 38384, 38318, 38375, 2266], ["13:10", 38376, 38448, 38343, 38425, 2115], ["13:15", 38424, 38450, 38402, 38438, 1400], ["13:20", 38432, 38534, 38430, 38508, 4059], ["13:25", 38513, 38560, 38490, 38552, 2755], ["13:30", 38551, 38561, 38488, 38499, 2929], ["13:35", 38495, 38522, 38482, 38517, 1709], ["13:40", 38518, 38540, 38501, 38535, 1605], ["13:45", 38536, 38568, 38515, 38526, 3103]], REP=[["08:50", 36706, 36785, 36614, 36663, 7592], ["08:55", 36663, 36673, 36432, 36439, 6850], ["09:00", 36443, 36579, 36430, 36527, 5022], ["09:05", 36530, 36586, 36243, 36558, 15032], ["09:10", 36565, 36679, 36512, 36659, 9060], ["09:15", 36665, 36686, 36527, 36571, 6337], ["09:20", 36565, 36582, 36357, 36426, 7913], ["09:25", 36430, 36509, 36362, 36423, 4862], ["09:30", 36421, 36547, 36340, 36344, 5902], ["09:35", 36347, 36431, 36300, 36311, 5029], ["09:40", 36310, 36366, 36163, 36318, 7730], ["09:45", 36320, 36413, 36281, 36365, 5065], ["09:50", 36367, 36444, 36238, 36254, 4859], ["09:55", 36251, 36338, 36193, 36217, 4018], ["10:00", 36213, 36285, 36110, 36117, 4721], ["10:05", 36117, 36176, 36013, 36039, 6374], ["10:10", 36045, 36246, 36039, 36112, 6308], ["10:15", 36115, 36159, 36057, 36114, 3913], ["10:20", 36118, 36224, 36084, 36208, 3703], ["10:25", 36213, 36284, 36185, 36282, 4541], ["10:30", 36277, 36337, 36250, 36255, 4317], ["10:35", 36258, 36369, 36252, 36364, 3296], ["10:40", 36364, 36368, 36213, 36216, 3243], ["10:45", 36220, 36268, 36144, 36200, 3437], ["10:50", 36198, 36268, 36159, 36262, 2577], ["10:55", 36259, 36270, 36211, 36231, 1449], ["11:00", 36230, 36296, 36187, 36217, 2232], ["11:05", 36214, 36229, 36136, 36194, 2562], ["11:10", 36188, 36324, 36188, 36215, 2988], ["11:15", 36219, 36315, 36214, 36276, 2003], ["11:20", 36278, 36293, 36163, 36177, 2104], ["11:25", 36173, 36248, 36157, 36182, 1485], ["11:30", 36179, 36186, 36140, 36157, 1773], ["11:35", 36163, 36169, 36071, 36073, 2350], ["11:40", 36078, 36158, 36070, 36128, 2096], ["11:45", 36127, 36156, 36115, 36124, 1230], ["11:50", 36120, 36176, 36098, 36109, 1595], ["11:55", 36110, 36137, 36083, 36135, 1238], ["12:00", 36138, 36146, 36090, 36099, 1070], ["12:05", 36102, 36113, 36064, 36079, 1381], ["12:10", 36076, 36098, 36045, 36050, 1353], ["12:15", 36050, 36066, 35982, 36005, 3590], ["12:20", 36008, 36064, 35996, 36023, 1981], ["12:25", 36018, 36034, 35980, 35989, 1715], ["12:30", 35989, 36046, 35977, 35984, 1570], ["12:35", 35987, 36116, 35978, 36080, 2963], ["12:40", 36080, 36122, 36040, 36041, 1998], ["12:45", 36039, 36099, 36030, 36062, 1374], ["12:50", 36058, 36111, 36008, 36040, 1759], ["12:55", 36037, 36046, 35967, 35970, 1725], ["13:00", 35972, 36054, 35972, 36030, 1677], ["13:05", 36029, 36098, 36007, 36042, 1687], ["13:10", 36042, 36144, 36013, 36140, 2454], ["13:15", 36136, 36165, 36066, 36080, 2565], ["13:20", 36080, 36098, 36033, 36075, 1551], ["13:25", 36075, 36111, 36060, 36111, 1213], ["13:30", 36111, 36127, 36061, 36086, 1473], ["13:35", 36089, 36100, 36010, 36041, 2002], ["13:40", 36042, 36049, 35980, 35987, 1561], ["13:45", 35987, 36010, 35962, 35976, 2754]];
-function show(id){['dyn','rep','k','acc'].forEach(x=>{document.getElementById(x).style.display=x==id?'block':'none';document.getElementById('t-'+x).classList.toggle('on',x==id)});if(id=='dyn')draw('cvDyn',DYN,DYN.length);if(id=='rep')draw('cv',REP,S.n)}
+function show(id){['dyn','rep','k','acc'].forEach(x=>{document.getElementById(x).style.display=x==id?'block':'none';document.getElementById('t-'+x).classList.toggle('on',x==id)});if(id=='dyn')draw('cvDyn',DYN,DYN.length);if(id=='rep')draw('cv',REP,S.n);if(id=='k'&&!window._kLoaded){window._kLoaded=1;initK()}}
 function ma(b,i,p){if(i<p-1)return null;let s=0;for(let j=0;j<p;j++)s+=b[i-j][4];return s/p}
 function draw(id,b,n,marks){const c=document.getElementById(id),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);if(!n)return;
 let hi=-1e9,lo=1e9,vm=0;b.slice(0,n).forEach(r=>{hi=Math.max(hi,r[2]);lo=Math.min(lo,r[3]);vm=Math.max(vm,r[5])});
@@ -92,7 +101,27 @@ function speed(){sp=sp>=4?1:sp*2;document.getElementById('spd').textContent=sp+'
 function enable(){S.enabled=true;S.stopped=false;S.checks.en=1;log('人工啟用紙上演練');render()}
 function stopNew(){S.stopped=true;S.enabled=false;if(S.pending){log('停新倉：取消待成交意圖');S.pending=null;S.checks.stop=1}else log('停新倉');render()}
 function reset(){pause();S={n:0,enabled:false,stopped:false,pos:null,pending:null,pnl:0,log:[],checks:{}};render()}
-document.getElementById('ktable').innerHTML='<table><tr><th>時間</th><th>開</th><th>高</th><th>低</th><th>收</th><th>量</th></tr>'+
-DYN.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td class="'+(r[4]>=r[1]?'up':'down')+'">'+r[4]+'</td><td>'+r[5]+'</td></tr>').join('')+'</table>';
+let DATES=[];
+function fmtT(utc){return new Date(utc).toLocaleTimeString('zh-TW',{hour12:false,hour:'2-digit',minute:'2-digit',timeZone:'Asia/Taipei'})}
+async function initK(){const info=document.getElementById('kInfo'),warn=document.getElementById('kWarn');
+try{const r=await fetch(API_BASE+'/dates');if(!r.ok)throw new Error('HTTP '+r.status);DATES=await r.json();
+const uniq=[...new Map(DATES.map(d=>[d.trade_date+'|'+d.contract,d])).values()].reverse();
+document.getElementById('kDate').innerHTML=uniq.map(d=>'<option value="'+d.trade_date+'|'+d.contract+'">'+d.trade_date+' '+d.contract+'</option>').join('');
+info.textContent='API 已連線：'+DATES.length+' 個盤別資料（'+API_BASE+'）';await loadBars();}
+catch(e){warn.textContent='抓不到 tmf-api 日期清單（'+e.message+'），顯示內嵌 2026-12-17 資料，不造價。';renderK(DYN,'內嵌資料 2026-12-17 TMF202701 日盤')}}
+async function loadBars(){const sel=document.getElementById('kDate').value;if(!sel)return;
+const [date,contract]=sel.split('|'),session=document.getElementById('kSession').value;
+const info=document.getElementById('kInfo'),warn=document.getElementById('kWarn');warn.textContent='';
+try{const r=await fetch(API_BASE+'/bars?contract='+contract+'&trade_date='+date+'&session='+session);
+if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();
+const bars=d.bars.map(b=>[fmtT(b.bar_end_utc),b.open,b.high,b.low,b.close,b.volume||0]);
+if(!bars.length){warn.textContent=date+' '+(session=='day'?'日盤':'夜盤')+' 無資料（API 回傳 0 根），不補造。';renderK([],'');info.textContent='';return}
+renderK(bars,date+' '+contract+' '+(session=='day'?'日盤':'夜盤'));
+info.textContent='資料來自 API：'+bars.length+' 根 5分K'+(d.data_gaps&&d.data_gaps.length?' · 缺口 '+d.data_gaps.length+' 根（已記錄，不補造）':' · 無缺口');}
+catch(e){warn.textContent='抓不到 API K棒（'+e.message+'），不造價。'}}
+function renderK(bars,title){document.getElementById('kTitle').textContent=title?title+' 5分K 明細（tmf-api）':'';
+draw('cvK',bars,bars.length);
+document.getElementById('ktable').innerHTML=bars.length?'<table><tr><th>時間</th><th>開</th><th>高</th><th>低</th><th>收</th><th>量</th></tr>'+
+bars.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td class="'+(r[4]>=r[1]?'up':'down')+'">'+r[4]+'</td><td>'+r[5]+'</td></tr>').join('')+'</table>':''}
 draw('cvDyn',DYN,DYN.length);render();fetchQuote();
 </script></body></html>
