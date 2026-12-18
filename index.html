@@ -20,7 +20,8 @@ td:first-child,th:first-child{text-align:left}tr.click{cursor:pointer}
 .banner{margin:12px 16px;padding:10px 14px;border-radius:10px;background:#451a1a;color:#fecaca;display:none}
 select.btn{appearance:auto}
 </style></head><body>
-<header><h1>期貨交易</h1><div class="sub">微台指期 · 期交所公開行情 · 紙上演練（不連券商、不真實下單）· 所有計算由後端引擎執行</div></header>
+<header><h1>期貨交易</h1><div class="sub">微台指期 · 期交所公開行情 · 紙上演練（不連券商、不真實下單）· 所有計算由後端引擎執行</div>
+<div><button class="btn" id="btnLogin" onclick="loginToggle()">登入</button> <span class="muted" id="loginState">未登入（Replay/回測需登入）</span></div></header>
 <div class="tabs">
 <button id="t-dyn" class="on" onclick="show('dyn')">最新行情</button>
 <button id="t-rep" onclick="show('rep')">Replay</button>
@@ -42,7 +43,7 @@ select.btn{appearance:auto}
 <div><b>Replay</b>
 <select id="repDate" class="btn"></select>
 <select id="repSession" class="btn"><option value="day">日盤</option><option value="night">夜盤（只觀看）</option></select>
-<button class="btn" onclick="newReplay()">建立</button></div>
+<button class="btn" onclick="newReplay()">建立</button> <label class="muted"><input type="checkbox" id="repAutoStop"> 依剩餘額度自動停損</label></div>
 <div class="muted" id="repInfo">選擇日期後按「建立」。觀察模式零成交；啟用紙上演練後訊號才會模擬成交。</div>
 <canvas id="cv" width="900" height="380"></canvas>
 <div>
@@ -75,7 +76,7 @@ select.btn{appearance:auto}
 <select id="btFrom" class="btn"></select> ～ <select id="btTo" class="btn"></select>
 <button class="btn" onclick="runBacktest('tune')">調參區間</button>
 <button class="btn" onclick="runBacktest('all')">全部</button>
-<button class="btn red" onclick="runValidate()">驗證區間</button></div>
+<button class="btn red" onclick="runValidate()">驗證區間</button> <label class="muted"><input type="checkbox" id="btAutoStop"> 依剩餘額度自動停損</label></div>
 <div id="btBody"><p class="muted">尚未執行回測。參數組：日盤方向 v1。</p></div>
 <canvas id="cvEquity" width="900" height="260"></canvas>
 <canvas id="cvDD" width="900" height="200"></canvas>
@@ -88,7 +89,30 @@ const API_BASE=(window.TMF_CONFIG&&window.TMF_CONFIG.API_BASE)||"https://tmf-api
 const $=id=>document.getElementById(id);
 const fmt=n=>n==null?"—":Number(n).toLocaleString("zh-TW");
 const fmtT=utc=>new Date(utc).toLocaleTimeString("zh-TW",{hour12:false,hour:"2-digit",minute:"2-digit",timeZone:"Asia/Taipei"});
-async function api(path,opts){const r=await fetch(API_BASE+path,opts);
+const SB_URL=(window.TMF_CONFIG&&window.TMF_CONFIG.SUPABASE_URL)||"";
+const SB_ANON=(window.TMF_CONFIG&&window.TMF_CONFIG.SUPABASE_ANON_KEY)||"";
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get("access_token")){localStorage.setItem("tmf-access-token",h.get("access_token"));
+    history.replaceState(null,"",location.pathname+location.search)}})();
+function authHeaders(){const t=localStorage.getItem("tmf-access-token");
+  return t?{Authorization:"Bearer "+t}:{}}
+function renderLogin(){const t=localStorage.getItem("tmf-access-token");
+  $("btnLogin").textContent=t?"登出":"登入";
+  $("loginState").textContent=t?"已登入":"未登入（Replay/回測需登入）";
+  if(!SB_URL||!SB_ANON){$("btnLogin").disabled=true;
+    $("loginState").textContent="登入尚未設定（config.js 缺 Supabase anon key）"}}
+async function loginToggle(){
+  if(localStorage.getItem("tmf-access-token")){
+    localStorage.removeItem("tmf-access-token");renderLogin();return}
+  const email=prompt("Email（寄登入連結）");if(!email)return;
+  const r=await fetch(SB_URL+"/auth/v1/otp?redirect_to="+
+    encodeURIComponent(location.origin+location.pathname),
+    {method:"POST",headers:{"Content-Type":"application/json",apikey:SB_ANON},
+     body:JSON.stringify({email:email,create_user:false})});
+  $("loginState").textContent=r.ok?"登入連結已寄出，請點信件連結回來":"寄送失敗 HTTP "+r.status;}
+async function api(path,opts){opts=opts||{};
+  opts.headers={...(opts.headers||{}),...authHeaders()};
+  const r=await fetch(API_BASE+path,opts);
   if(!r.ok){let m="HTTP "+r.status;try{const d=await r.json();if(d.detail)m+=" "+d.detail}catch(e){}throw new Error(m)}
   return r.json()}
 const post=(path,body)=>api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
@@ -122,15 +146,22 @@ function draw(id,bars,marks){
     bars.forEach((b,i)=>{const v=b["ma"+p];if(v==null)return;
       st?x.lineTo(i*bw+bw/2,y(v)):x.moveTo(i*bw+bw/2,y(v));st=true});x.stroke()});
   (marks||[]).forEach(m=>{x.fillStyle=m.color||"#fbbf24";x.font="bold 13px sans-serif";
-    x.fillText(m.t,m.i*bw,18)});}
-function drawLine(id,values,color,label){
+    const bar=bars[m.i];if(!bar)return;
+    const yy=m.pos==="below"?y(bar.low)+16:m.pos==="close"?y(bar.close)-8:y(bar.high)-8;
+    x.fillText(m.t,m.i*bw+bw/2-5,Math.max(14,Math.min(c.height-56,yy)))});}
+function drawLine(id,values,color,label,xlabels){
   const c=$(id),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);
   if(!values||!values.length)return;
   const nums=values.map(Number),hi=Math.max(...nums,0),lo=Math.min(...nums,0);
-  const W=c.width-80,H=c.height-50,y=v=>10+(hi-v)/((hi-lo)||1)*H;
+  const TOP=24,W=c.width-80,H=c.height-TOP-30;
+  const y=v=>TOP+(hi-v)/((hi-lo)||1)*H;
   x.strokeStyle="#24314a";x.beginPath();x.moveTo(0,y(0));x.lineTo(W,y(0));x.stroke();
   x.fillStyle="#8b98a9";x.font="12px sans-serif";x.fillText(label,4,16);
+  x.fillText("0",W+4,y(0)+4);
   x.fillText(fmt(Math.round(hi)),W+4,y(hi)+4);x.fillText(fmt(Math.round(lo)),W+4,y(lo)+4);
+  if(xlabels&&xlabels.length){x.fillText(xlabels[0],4,c.height-8);
+    const last=xlabels[xlabels.length-1];
+    x.fillText(last,W-x.measureText(last).width,c.height-8)}
   x.strokeStyle=color;x.lineWidth=2;x.beginPath();
   nums.forEach((v,i)=>{const px=i/(Math.max(nums.length-1,1))*W;
     i?x.lineTo(px,y(v)):x.moveTo(px,y(v))});x.stroke();x.lineWidth=1;}
@@ -159,8 +190,10 @@ async function loadLatest(session){
       "<br>"+d.next_update_hint+"</div>"+
       "<div class='grid'>"+
       [["開",s.open],["高",s.high],["低",s.low],["量",s.volume],
-       ["振幅",s.amplitude_pct==null?"—":s.amplitude_pct+"%"],["前盤收",s.prev_close]]
-       .map(([k,v])=>"<div class='stat'><span class='muted'>"+k+"</span><b>"+fmt(v)+"</b></div>").join("")+
+       ["振幅",s.amplitude_pct==null?"—":Number(s.amplitude_pct).toFixed(2)+"%"],
+       ["前盤收",s.prev_close]]
+       .map(([k,v])=>"<div class='stat'><span class='muted'>"+k+"</span><b>"+
+         (typeof v==="number"?fmt(v):(v??"—"))+"</b></div>").join("")+
       "</div><div class='muted'>"+quality+"</div>";
     draw("cvDyn",d.bars);
     const daily=await api("/daily?days=20");
@@ -188,7 +221,7 @@ const EVENT_TEXT={
  "ENTRY_REJECTED MANUAL_STOP_NEW":"✕ 停新倉，取消進場",
  "ENTRY_CANCELLED MANUAL_STOP_NEW":"待成交意圖已取消（停新倉）",
  "ENTRY_CANCELLED MANUAL_FLATTEN_HALT":"待成交意圖已取消（平倉停機）",
- "EXIT_FILL SIGNAL_EXIT":"○ 依出場訊號平倉","EXIT_FILL FORCED_LIQUIDATION":"○ 收盤前強制平倉",
+ "EXIT_FILL SIGNAL_EXIT":"○ 依出場訊號平倉","EXIT_FILL DAILY_LOSS_LIMIT":"○ 單日虧損上限強制平倉","EXIT_FILL FORCED_LIQUIDATION":"○ 收盤前強制平倉",
  "EXIT_FILL MANUAL_FLATTEN_HALT":"○ 人工全部平倉",
  "CONTROL STOP_NEW":"人工停新倉","CONTROL RESUME":"人工恢復（啟用紙上演練）",
  "CONTROL FLATTEN_HALT":"人工全部平倉並停機","DATA_GAP MISSING_BARS":"資料缺口（不補造）"};
@@ -205,7 +238,7 @@ async function newReplay(){
   stopPlay();
   const v=$("repDate").value;if(!v)return;
   const [td,contract]=v.split("|");
-  try{REP=await post("/replay",{contract:contract,trade_date:td,session:$("repSession").value});
+  try{REP=await post("/replay",{contract:contract,trade_date:td,session:$("repSession").value,auto_stop:$("repAutoStop").checked});
     renderReplay()}
   catch(e){$("repInfo").innerHTML="<span class='err'>建立失敗："+e.message+"</span>"}}
 async function advance(n){
@@ -234,11 +267,12 @@ function renderReplay(){
   const idx={};REP.bars.forEach((b,i)=>idx[b.bar_end_utc]=i);
   const marks=[];
   REP.events.forEach(e=>{const i=idx[e.bar_end_utc];if(i==null)return;
-    if(e.event=="SIGNAL_ACCEPTED"&&e.reason=="ENTER_LONG")marks.push({i:i,t:"▲",color:"#f87171"});
-    if(e.event=="SIGNAL_ACCEPTED"&&e.reason=="ENTER_SHORT")marks.push({i:i,t:"▼",color:"#4ade80"});
-    if(e.event=="ENTRY_FILL")marks.push({i:i,t:"●"});
-    if(e.event=="EXIT_FILL")marks.push({i:i,t:"○"});
-    if(e.event=="ENTRY_REJECTED")marks.push({i:i,t:"✕",color:"#f87171"})});
+    if(e.event=="SIGNAL_ACCEPTED"&&e.reason=="ENTER_LONG")marks.push({i:i,t:"▲",color:"#f87171",pos:"below"});
+    if(e.event=="SIGNAL_ACCEPTED"&&e.reason=="ENTER_SHORT")marks.push({i:i,t:"▼",color:"#4ade80",pos:"above"});
+    if(e.event=="ENTRY_FILL")marks.push({i:i,t:"●",pos:e.reason=="LONG"?"below":"above"});
+    if(e.event=="EXIT_FILL")marks.push({i:i,t:"○",pos:"close"});
+    if(e.event=="RISK_FLATTEN_SCHEDULED")marks.push({i:i,t:"⚠",color:"#fbbf24",pos:"above"});
+    if(e.event=="ENTRY_REJECTED")marks.push({i:i,t:"✕",color:"#f87171",pos:"above"})});
   draw("cv",REP.bars,marks);
   const pos=REP.position;
   $("repState").innerHTML="持倉："+(pos?(pos.direction>0?"多":"空")+" 1 口 @"+fmt(pos.entry_fill):"無")+
@@ -249,14 +283,18 @@ function renderReplay(){
       " · 期交稅 "+REP.fees_taxes.entry_tax+"/"+REP.fees_taxes.exit_tax:"");
   const rows=[...REP.events].reverse().map(e=>{
     const key=e.event+" "+e.reason;
-    return "<div class='logrow'>"+fmtT(e.bar_end_utc)+" "+
-      (EVENT_TEXT[key]||key)+"</div>"}).join("");
+    const txt=e.event=="RISK_FLATTEN_SCHEDULED"
+      ?"⚠ 盯市虧損達上限，下一根強制平倉（"+e.reason.replace("DAILY_LOSS_MTM ","盯市 ")+"）"
+      :(EVENT_TEXT[key]||key);
+    return "<div class='logrow'>"+fmtT(e.bar_end_utc)+" "+txt+"</div>"}).join("");
   const tradeRows=REP.trades.map(t=>"<div class='logrow'>成交明細 "+t.direction+
     " 進 "+fmt(t.entry_fill)+" 出 "+fmt(t.exit_fill)+" 淨 "+fmt(t.net_pnl)+
     "（手續費 "+t.entry_fee+"+"+t.exit_fee+"，期交稅 "+t.entry_tax+"+"+t.exit_tax+"）</div>").join("");
   $("log").innerHTML=tradeRows+rows||"<div class='muted'>尚無紀錄</div>";
-  const dis=REP.cursor<1;
-  ["btnResume","btnStop","btnFlatten"].forEach(id=>$(id).disabled=dis);
+  const dis=REP.cursor<1||REP.night_observe_only;
+  $("btnResume").disabled=dis||REP.mode==="paper"||REP.halted;
+  $("btnStop").disabled=dis||REP.mode==="observe"||REP.halted;
+  $("btnFlatten").disabled=dis||REP.halted;
   $("repSource").textContent="資料截至 "+REP.data_as_of+" · "+REP.source_label+
     " · 來源 "+REP.data_source+" · 參數組 "+REP.preset_name;}
 async function openReplayForTrade(contract,td){
@@ -311,7 +349,7 @@ async function runValidate(){
   runBacktest("validate");}
 async function runBacktest(split){
   $("btBody").innerHTML="<div class='skel'></div><p class='muted'>回測執行中（後端引擎逐日計算）…</p>";
-  try{const b=await post("/backtest",{date_from:$("btFrom").value,date_to:$("btTo").value,split:split});
+  try{const b=await post("/backtest",{date_from:$("btFrom").value,date_to:$("btTo").value,split:split,auto_stop:$("btAutoStop").checked});
     const s=b.summary;
     const pct=v=>v==null?"—":(Number(v)*100).toFixed(1)+"%";
     const num=(v,d)=>v==null?"—":Number(v).toFixed(d==null?0:d);
@@ -325,13 +363,17 @@ async function runBacktest(split){
       "<div class='grid'>"+
       [["淨利",fmt(s.total_net)],["勝率",pct(s.win_rate)],["獲利因子",num(s.profit_factor,2)],
        ["每筆期望值",fmt(Math.round(s.expectancy))],["最大回撤",fmt(s.max_drawdown)],
-       ["回撤期間",s.max_drawdown_duration_days+" 交易日"],["交易筆數",s.trades],
-       ["有交易天數",s.trading_days_with_trades],["成本占比",pct(s.cost_ratio)],
+       ["回撤期間",s.max_drawdown_duration_days+" 交易日"+
+         (s.max_drawdown_recovered?"":"（尚未回到前高）")],["交易筆數",s.trades],
+       ["有交易天數",s.trading_days_with_trades],
+       ["總成本",s.total_costs==null?"—":fmt(s.total_costs)],
+       ["成本占比",s.cost_ratio==null?"不適用（毛利 ≤ 0）":pct(s.cost_ratio)],
        ["回撤/淨利",num(s.drawdown_net_ratio,2)],["最長連虧",s.max_consecutive_losses],
        ["樣本天數",s.sample_days]]
        .map(([k,v])=>"<div class='stat'><span class='muted'>"+k+"</span><b>"+v+"</b></div>").join("")+"</div>";
-    drawLine("cvEquity",s.equity_curve,"#60a5fa","權益曲線");
-    drawLine("cvDD",s.drawdown_curve.map(v=>-Number(v)),"#f87171","水下圖（回撤）");
+    const xl=b.trades.map(t=>t.trade_date);
+    drawLine("cvEquity",s.equity_curve,"#60a5fa","權益曲線",xl);
+    drawLine("cvDD",s.drawdown_curve.map(v=>-Number(v)),"#f87171","水下圖（回撤）",xl);
     $("btTables").innerHTML=
       "<h4>每日結果</h4><table><tr><th>日期</th><th>合約</th><th>筆數</th><th>淨利</th><th>K棒</th></tr>"+
       b.daily.map(r=>"<tr><td>"+r.trade_date+"</td><td>"+r.contract+"</td><td>"+r.trades+
@@ -361,13 +403,18 @@ async function loadDataQuality(){
        "預期淨利 "+q.engine_selfcheck.expected_net+"，實際 "+(q.engine_selfcheck.got||"—")+
        (q.engine_selfcheck.note?"（"+q.engine_selfcheck.note+"）":"")],
       [q.tests.passed==null?null:q.tests.passed==q.tests.total,"自動測試",
-       q.tests.passed==null?q.tests.note:q.tests.passed+"/"+q.tests.total+" · "+q.tests.run_at],
-      [null,"排程/匯入狀態",q.ingest.day.note]];
+       q.tests.passed==null?q.tests.note:q.tests.passed+"/"+q.tests.total+" · "+
+         q.tests.run_at+(q.tests.commit_sha?" · "+q.tests.commit_sha:"")],
+      ...["day","night"].map(sess=>{const g=q.ingest[sess];
+        return [g.stale?false:(g.last_run?true:null),
+          "排程/匯入狀態（"+(sess=="day"?"日盤":"夜盤")+"）",
+          g.last_run?g.trade_date+" · "+g.status+" · "+g.bars+" 根 · "+g.last_run+
+            (g.stale?" · ⚠ 超過 2 個交易日無成功紀錄":""):g.note]})];
     $("dqBody").innerHTML="<div class='muted'>整體："+light(q.status=="green"?true:q.status=="red"?false:null)+
       q.status+" · 資料截至 "+q.data_as_of+" · "+q.source_label+" · 來源 "+q.data_source+
       " · 原始 "+q.raw_bars+" 根 / 正規化後 "+q.normalized_bars+" 根</div>"+
       rows.map(([ok,name,detail])=>"<div class='logrow'>"+light(ok)+"<b>"+name+"</b>"+
         "<div class='muted'>"+detail+"</div></div>").join("");
   }catch(e){$("dqBody").innerHTML="<p class='err'>無法連線後端 API（"+e.message+"）</p>"}}
-loadLatest("day");loadDataQuality();
+renderLogin();loadLatest("day");loadDataQuality();
 </script></body></html>
