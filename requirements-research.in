@@ -1,0 +1,3 @@
+# Candidate dependency set; resolve and pin exact hashes in isolated environment before enabling.
+vectorbt
+optuna

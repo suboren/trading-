@@ -4,7 +4,7 @@ import base64, html, json, os, pathlib, re, sys, tempfile
 from urllib.parse import urlsplit
 from security_audit import csp
 ROOT=pathlib.Path(__file__).resolve().parent
-PUBLIC_FILES=("index.html","ui.css","core.js","broker.js","security.js","app.js","classic.html")  # classic.html: original workbench kept for acceptance checks
+PUBLIC_FILES=("index.html","ui.css","core.js","broker.js","security.js","app.js","quant.html","quant-ui.js","quant.css")
 def origin(value):
     try:
         u=urlsplit(value);port=u.port
@@ -37,7 +37,9 @@ def build(dest, env=os.environ):
         if src.is_symlink() or not src.is_file() or src.stat().st_size>300000:raise ValueError("Public source missing or invalid")
         files[name]=src.read_text(encoding="utf-8")
     if '<head>' not in files["index.html"]:raise ValueError("Missing head")
-    files["index.html"]=files["index.html"].replace("<head>",'<head>\n<meta http-equiv="Content-Security-Policy" content="'+html.escape(policy,quote=True)+'">\n<meta name="referrer" content="no-referrer">',1)
+    for name in ("index.html","quant.html"):
+        if "<head>" not in files[name]:raise ValueError("Missing head")
+        files[name]=files[name].replace("<head>",'<head>\n<meta http-equiv="Content-Security-Policy" content="'+html.escape(policy,quote=True)+'">\n<meta name="referrer" content="no-referrer">',1)
     dest.mkdir(parents=True)
     for name,content in files.items():(dest/name).write_text(content,encoding="utf-8")
     (dest/"config.js").write_text(config,encoding="utf-8")
@@ -45,3 +47,4 @@ def build(dest, env=os.environ):
 if __name__=="__main__":
     try:build(pathlib.Path(sys.argv[1] if len(sys.argv)>1 else "_site"))
     except (ValueError,OSError):print("Pages build refused: configure public origins/key and use a fresh output folder.",file=sys.stderr);sys.exit(2)
+

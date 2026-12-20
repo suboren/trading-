@@ -1,0 +1,2 @@
+# Separate Python 3.13+ environment, native 2.x prerelease candidate; not tested.
+nautilus_trader>=2.0.0rc1,<3

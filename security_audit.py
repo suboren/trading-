@@ -9,7 +9,7 @@ from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 ROOT = pathlib.Path(__file__).resolve().parent
-FILES = ("index.html","ui.css","core.js","broker.js","app.js","config.js","config.example.js","bridge.py","collect_intel.py","security_audit.py","security.js")
+FILES = ("index.html","ui.css","core.js","broker.js","app.js","config.js","config.example.js","bridge.py","collect_intel.py","security_audit.py","security.js","quant.html","quant-ui.js","quant.css","quantlab/http_api.py","quantlab/store.py","quantlab/paper.py")
 MAX_FILE = 300_000
 SCHEMA = "tmf-security-review-v1"
 STATUSES = {"pass","fail","review","not_tested"}
@@ -61,14 +61,16 @@ def audit(root=ROOT):
     # Narrow candidate detector: no actual matched values included, public placeholder is allowed.
     candidates=[]
     pattern=r'(?:sk-[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{20,}|sb_secret_[A-Za-z0-9_-]{10,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|(?:api[_-]?secret|service[_-]?role|broker[_-]?password|private[_-]?key)\s*[:=]\s*["\'][^"\'\s]{12,}["\'])'
-    for f in ("config.js","config.example.js","app.js","broker.js","core.js","index.html","bridge.py","collect_intel.py","security.js"):
+    for f in ("config.js","config.example.js","app.js","broker.js","core.js","index.html","bridge.py","collect_intel.py","security.js","quant-ui.js","quantlab/http_api.py","quantlab/store.py","quantlab/paper.py"):
         candidates+=loc(f,pattern)
     add("S02","疑似秘密資料","fail" if candidates else "review" if missing else "pass","候選命中僅回報檔名與行號；不是完整 secret scanner。","人工確認、撤銷及輪替真實洩漏的秘密；正式 CI 加專用 secret scanner。",candidates[:50])
-    h=LinkAudit()
-    if "index.html" in sources: h.feed(sources["index.html"])
-    badscripts=[("index.html",n) for n,src in h.scripts if src not in {"config.js","core.js","broker.js","security.js","app.js"}]
-    badlinks=[("index.html",n) for n in h.bad]
-    add("S03","外部連結與靜態腳本","review" if "index.html" not in sources else "fail" if badscripts or badlinks else "pass","檢查 HTML script 的固定本機清單、另開視窗 rel 屬性。","保持腳本來源及外連清單；動態連結需另做審查。",badscripts+badlinks)
+    badscripts=[];badlinks=[]
+    for file,allowed in (("index.html",{"config.js","core.js","broker.js","security.js","app.js"}),("quant.html",{"quant-ui.js"})):
+        h=LinkAudit()
+        if file in sources:h.feed(sources[file])
+        badscripts.extend((file,n) for n,src in h.scripts if src not in allowed)
+        badlinks.extend((file,n) for n in h.bad)
+    add("S03","外部連結與靜態腳本","review" if any(x not in sources for x in ("index.html","quant.html")) else "fail" if badscripts or badlinks else "pass","檢查兩個 HTML 本機腳本清單、另開視窗 rel。","保持腳本來源及外連清單；動態連結需另做審查。",badscripts+badlinks)
     bridge=sources.get("bridge.py","")
     routes=set()
     try:
@@ -76,7 +78,7 @@ def audit(root=ROOT):
         routes={n.value for n in ast.walk(tree) if isinstance(n,ast.Constant) and isinstance(n.value,str) and n.value.startswith("/api/")}
     except SyntaxError: pass
     permitted={"/api/intel/health","/api/intel/search","/api/security/audit"}
-    add("S04","本機 API 路由範圍","pass" if routes==permitted else "fail","靜態 AST 字串比對；不是完整路由分析。","本機僅允許情報與資安檢查；不加入券商或實單路由。",loc("bridge.py",r'/api/(?:intel|security)/')[:12])
+    add("S04","本機 API 路由範圍","pass" if routes==permitted else "fail","靜態 AST 字串比對；不是完整路由分析。","本機固定情報/資安與獨立量化研究 route prefix；逐路由測試，禁止券商或實單路由。",loc("bridge.py",r'/api/(?:intel|security)/')[:12])
     guards=loc("app.js",r'CORE\.allowedApi\(path,body')
     add("S05","TMF API 路由閘門","review" if guards else "fail","存在前端 allowlist 呼叫，實際可用性需測試；後端權限仍待驗證。","確認每個路由、方法與帳戶歸屬；前端閘門不可代替後端授權。",guards)
     sinks=loc("app.js",r'\.innerHTML\b')
@@ -96,3 +98,4 @@ def main():
     else:print(text,end="")
     return 2 if report["counts"]["fail"] else 0
 if __name__=="__main__":raise SystemExit(main())
+

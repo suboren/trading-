@@ -1,7 +1,7 @@
 /* Local source review report guard; never scans a remote URL or executes instructions. */
 (function(root){
 "use strict";
-const states=["pass","fail","review","not_tested"], files=new Set(["index.html","ui.css","core.js","broker.js","app.js","config.js","config.example.js","bridge.py","collect_intel.py","security_audit.py","security.js"]);
+const states=["pass","fail","review","not_tested"], files=new Set(["index.html","ui.css","core.js","broker.js","app.js","config.js","config.example.js","bridge.py","collect_intel.py","security_audit.py","security.js","quant.html","quant-ui.js","quant.css","quantlab/http_api.py","quantlab/store.py","quantlab/paper.py"]);
 const str=(v,n)=>typeof v==="string"&&v.length<=n;
 function validate(raw){
  if(!raw||raw.schema!=="tmf-security-review-v1"||raw.scope!=="local_fixed_source_only"||raw.network_used!==false||!str(raw.run_id,64)||!str(raw.generated_at,64)||!Number.isFinite(Date.parse(raw.generated_at))||!Array.isArray(raw.findings)||raw.findings.length>30||!Array.isArray(raw.manifest)||raw.manifest.length>files.size)throw Error("不支援的資安報告");
@@ -19,3 +19,4 @@ function validate(raw){
 }
 const api=Object.freeze({validate});if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.TMFSecurity=api;
 })(globalThis);
+

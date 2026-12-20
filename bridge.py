@@ -4,6 +4,10 @@ import json
 import pathlib
 import shutil
 import collections
+import os
+from quantlab.http_api import dispatch, PREFIX
+from quantlab.store import Store
+from quantlab.data import strict_json
 from security_audit import audit, csp
 from collect_intel import ALLOWED, query_checked, collect_one, merge_results, failure, now
 import threading
@@ -19,6 +23,14 @@ AUDIT_LOCK = threading.Lock()
 
 CACHE = collections.OrderedDict()
 MAX_CACHE = 8
+DB_INIT_LOCK = threading.Lock()
+QUANT_STORE = None
+def quant_store():
+    global QUANT_STORE
+    with DB_INIT_LOCK:
+        if QUANT_STORE is None:
+            QUANT_STORE = Store(pathlib.Path(os.environ.get("TMF_RESEARCH_DB", str(pathlib.Path.home()/".tmf-v71"/"research.sqlite3"))))
+        return QUANT_STORE
 
 def search(channel, query):
     executable = shutil.which("agent-reach")
@@ -59,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._safe_host():
             return self._send({"error":"Host not allowed"},403)
         path = urlparse(self.path).path
-        if path in ("/","/index.html","/ui.css","/core.js","/broker.js","/security.js","/app.js","/config.js"):
+        if path in ("/","/index.html","/ui.css","/core.js","/broker.js","/security.js","/app.js","/config.js","/quant.html","/quant-ui.js","/quant.css"):
             filename = "index.html" if path=="/" else path[1:]
             data = (ROOT/filename).read_bytes()
             self.send_response(200)
@@ -70,6 +82,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control","no-store")
             self.end_headers()
             self.wfile.write(data)
+        elif path.startswith(PREFIX):
+            if self.headers.get("X-TMF-Research")!="v71" or self.headers.get("Sec-Fetch-Site") not in (None,"same-origin","none") or urlparse(self.path).query:
+                return self._send({"error":"local research UI only"},403)
+            status,result=dispatch(quant_store(),"GET",path)
+            return self._send(result,status)
         elif path=="/api/intel/health":
             installed=bool(shutil.which("agent-reach"))
             self._send({"service":"tmf-agent-reach-vnext","installed":installed,
@@ -80,6 +97,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._same_origin():
             return self._send({"error":"僅接受本機同源 UI 的搜尋"},403)
+        if self.path.startswith(PREFIX):
+            if self.headers.get("X-TMF-Research")!="v71" or self.headers.get("Content-Type","").split(";")[0].strip()!="application/json":
+                return self._send({"error":"local research JSON only"},403)
+            try:
+                size=int(self.headers.get("Content-Length",0))
+                limit=12*1024*1024 if self.path==PREFIX+"datasets/import" else 32768
+                if not 0<size<=limit:raise ValueError()
+                body=strict_json(self.rfile.read(size))
+            except (ValueError,TypeError,UnicodeError):
+                return self._send({"error":"invalid research JSON"},400)
+            status,result=dispatch(quant_store(),"POST",self.path,body)
+            return self._send(result,status)
         if self.path=="/api/security/audit":
             # No target, URL, path, command or credentials accepted.
             if self.headers.get("Content-Type","").split(";")[0].strip()!="application/json":
@@ -132,3 +161,4 @@ if __name__=="__main__":
     print(f"TMF Research Desk: http://127.0.0.1:{PORT}/")
     print("Local-only; Ctrl+C to stop. Agent Reach CLI must be installed separately.")
     ThreadingHTTPServer(("127.0.0.1",PORT),Handler).serve_forever()
+

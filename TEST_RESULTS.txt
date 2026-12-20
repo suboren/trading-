@@ -1,0 +1,113 @@
+TMF V7.1 final local verification — 2026-12-20
+85 passed, 4 skipped, 0 failed (31 Node + 31 Python local + 23 reference).
+3 optional engines absent; Chromium binary missing, browser smoke NOT verified.
+No external GitHub push, native packages or real market/account data. Static audit: 4 pass, 0 fail, 4 review, 2 not_tested. Staging Pages white-list build passed with TEST ONLY public values.
+✔ UI ID uniqueness, all direct JS ID references exist (1.765901ms)
+✔ offline boot: no made-up prices or healthy banner (13.682493ms)
+✔ legacy remote replay and backtest are blocked before network; public data has no token; logout clears account snapshot (4.95176ms)
+✔ old engine UI and classic entry are removed, unified navigation exists (0.484681ms)
+✔ late day response cannot overwrite newer night selection (27.651532ms)
+✔ broker directory and preference cause no network request or account connection (3.006865ms)
+✔ unapproved API route rejected before network request (3.443703ms)
+✔ security review uses same-origin fixed body with no token (2.413825ms)
+✔ broker snapshot displays local read-only data and clears it on provider change without network (3.417406ms)
+✔ catalog strictly frozen HTTPS links and recognized IDs only (1.865508ms)
+✔ future contract accepts sanitized snapshot and preserves null, no orders (1.395959ms)
+✔ future contract rejects credentials and unknown extra fields recursively (0.781189ms)
+✔ future contract rejects provider mismatch, invalid timestamps and currency (0.639336ms)
+✔ future contract flags stale without inventing values and rejects duplicates (0.551611ms)
+✔ numeric strings normalize; null and fake zero reject (2.417625ms)
+✔ bad range, duplicate, time ordering, missing zone (0.472858ms)
+✔ daily schema (0.266414ms)
+✔ replay authentication, busy and uncertain gate (0.229851ms)
+✔ night only, halt and final bar (0.362285ms)
+✔ reject future-bar leak and invalid replay transitions (0.390638ms)
+✔ dates restrict malformed or cross-session values (0.248448ms)
+✔ auth only protected routes (0.296555ms)
+✔ URL schemes and credential rejection (0.351041ms)
+✔ CSV formula safety, quoting and numeric negatives (0.549688ms)
+✔ quant UI DOM identifiers and non-network public default (1.24354ms)
+✔ unified navigation and classic absent from Pages artifact source (0.299084ms)
+✔ legacy Replay/backtest retired; only public market read endpoints (1.974502ms)
+✔ deny arbitrary paths, unknown methods, duplicate/query forwarding, extra fields (0.669783ms)
+✔ report counts recomputed rather than trust supplied claims (0.452793ms)
+✔ reject wrong scope/malformed report/path/duplicate finding (0.740329ms)
+✔ report content text remains data; extra fields not returned (0.225128ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 255.311793
+test_input_and_link (test_bridge.CollectorTest.test_input_and_link) ... ok
+test_merge_and_stale (test_bridge.CollectorTest.test_merge_and_stale) ... ok
+test_real_action_shape (test_bridge.CollectorTest.test_real_action_shape) ... ok
+test_missing_cli_health (test_bridge.HttpTest.test_missing_cli_health) ... ok
+test_no_broker_order_or_account_routes (test_bridge.HttpTest.test_no_broker_order_or_account_routes) ... ok
+test_result_and_cache (test_bridge.HttpTest.test_result_and_cache) ... ok
+test_search_policy (test_bridge.HttpTest.test_search_policy) ... ok
+test_static_allowlist (test_bridge.HttpTest.test_static_allowlist) ... ok
+test_csp_origin_validation (test_security.AuditTest.test_csp_origin_validation) ... ok
+test_missing_and_secret_redacted (test_security.AuditTest.test_missing_and_secret_redacted) ... ok
+test_real_local_review (test_security.AuditTest.test_real_local_review) ... ok
+test_symlink_excluded (test_security.AuditTest.test_symlink_excluded) ... ok
+test_fixed_local_body (test_security.SecurityHTTP.test_fixed_local_body) ... ok
+test_headers (test_security.SecurityHTTP.test_headers) ... ok
+test_https_origin_only (test_pages.PagesTest.test_https_origin_only) ... ok
+test_legacy_anon_only (test_pages.PagesTest.test_legacy_anon_only) ... ok
+test_missing_secret_and_existing_output_refused (test_pages.PagesTest.test_missing_secret_and_existing_output_refused) ... ok
+test_public_artifact_only (test_pages.PagesTest.test_public_artifact_only) ... ok
+test_origin_and_gate (test_v71.QuantHTTP.test_origin_and_gate) ... ok
+test_static_and_read_only (test_v71.QuantHTTP.test_static_and_read_only) ... ok
+test_agent_review_gate (test_v71.UnifiedTest.test_agent_review_gate) ... ok
+test_concurrent_revision_atomic (test_v71.UnifiedTest.test_concurrent_revision_atomic) ... ok
+test_five_minute_conversion (test_v71.UnifiedTest.test_five_minute_conversion) ... ok
+test_holdout_once_across_selections (test_v71.UnifiedTest.test_holdout_once_across_selections) ... ok
+test_idempotency_and_conflict (test_v71.UnifiedTest.test_idempotency_and_conflict) ... ok
+test_legacy_and_live_denied (test_v71.UnifiedTest.test_legacy_and_live_denied) ... ok
+test_prefix_no_forced_session_end (test_v71.UnifiedTest.test_prefix_no_forced_session_end) ... ok
+test_replay_batch_parity (test_v71.UnifiedTest.test_replay_batch_parity) ... ok
+test_report_history_same_db (test_v71.UnifiedTest.test_report_history_same_db) ... ok
+test_single_database_dedupe_restart (test_v71.UnifiedTest.test_single_database_dedupe_restart) ... ok
+test_stop_resume_halt (test_v71.UnifiedTest.test_stop_resume_halt) ... ok
+test_desktop_and_mobile_flow (test_browser_v71.BrowserSmoke.test_desktop_and_mobile_flow) ... skipped 'Chromium executable / Playwright unavailable; browser not verified'
+
+----------------------------------------------------------------------
+Ran 32 tests in 2.938s
+
+OK (skipped=1)
+test_native_replay (test_optional.TestOptional.test_native_replay) ... skipped 'NautilusTrader not installed'
+test_optuna_candidate (test_optional.TestOptional.test_optuna_candidate) ... skipped 'Optuna not installed'
+test_vectorbt_parity (test_optional.TestOptional.test_vectorbt_parity) ... skipped 'VectorBT not installed'
+test_bad_hash (test_quantlab.TestData.test_bad_hash) ... ok
+test_cli (test_quantlab.TestData.test_cli) ... Research stopped: FileExistsError [Errno 17] File exists: '/tmp/tmpe3u7osv1/out.json'
+ok
+test_demo (test_quantlab.TestData.test_demo) ... ok
+test_deterministic_tuning (test_quantlab.TestData.test_deterministic_tuning) ... ok
+test_duplicate (test_quantlab.TestData.test_duplicate) ... ok
+test_invalid_price (test_quantlab.TestData.test_invalid_price) ... ok
+test_missing (test_quantlab.TestData.test_missing) ... ok
+test_no_silent_demo_overwrite (test_quantlab.TestData.test_no_silent_demo_overwrite) ... ok
+test_selection_data_binding (test_quantlab.TestData.test_selection_data_binding) ... ok
+test_selection_risk_binding (test_quantlab.TestData.test_selection_risk_binding) ... ok
+test_split_disjoint (test_quantlab.TestData.test_split_disjoint) ... ok
+test_tuning_never_uses_holdout (test_quantlab.TestData.test_tuning_never_uses_holdout) ... ok
+test_wrong_contract (test_quantlab.TestData.test_wrong_contract) ... ok
+test_bad_strategy (test_quantlab.TestResearch.test_bad_strategy) ... ok
+test_margin_blocks (test_quantlab.TestResearch.test_margin_blocks) ... ok
+test_no_dup_json (test_quantlab.TestResearch.test_no_dup_json) ... ok
+test_no_nan (test_quantlab.TestResearch.test_no_nan) ... ok
+test_no_overnight (test_quantlab.TestResearch.test_no_overnight) ... ok
+test_proposal_gate (test_quantlab.TestResearch.test_proposal_gate) ... ok
+test_reject_live_engine (test_quantlab.TestResearch.test_reject_live_engine) ... ok
+test_session_loss_blocks_reentry (test_quantlab.TestResearch.test_session_loss_blocks_reentry) ... ok
+test_signal_causality (test_quantlab.TestResearch.test_signal_causality) ... ok
+test_stop_first_costs (test_quantlab.TestResearch.test_stop_first_costs) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 0.722s
+
+OK (skipped=3)
+saved /tmp/tmpe3u7osv1/out.json

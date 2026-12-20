@@ -4,7 +4,7 @@ import test_bridge
 
 class AuditTest(unittest.TestCase):
     def test_real_local_review(self):
-        r=audit();self.assertFalse(r["network_used"]);self.assertEqual(sum(r["counts"].values()),10);self.assertEqual(len(r["manifest"]),11)
+        r=audit();self.assertFalse(r["network_used"]);self.assertEqual(sum(r["counts"].values()),10);self.assertEqual(len(r["manifest"]),17)
         self.assertEqual(r["counts"]["fail"],0);self.assertGreater(r["counts"]["not_tested"],0)
     def test_missing_and_secret_redacted(self):
         with tempfile.TemporaryDirectory() as d:
@@ -40,3 +40,4 @@ class SecurityHTTP(unittest.TestCase):
             self.assertEqual(r.headers["X-Frame-Options"],"DENY")
             self.assertEqual(r.headers["Referrer-Policy"],"no-referrer")
             self.assertEqual(r.headers["Cache-Control"],"no-store")
+

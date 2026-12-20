@@ -39,15 +39,8 @@ function allowedApi(path,body){
  const day=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v));
  const contract=v=>typeof v==="string"&&/^[A-Za-z0-9._-]{1,48}$/.test(v);
  const session=v=>v==="day"||v==="night";
- if(post){
-  if(qs!==undefined)return false;
-  if(route==="/replay")return !!(obj(["trade_date","contract","session","auto_stop"])&&day(body.trade_date)&&contract(body.contract)&&session(body.session)&&typeof body.auto_stop==="boolean");
-  if(route==="/backtest")return !!(obj(["date_from","date_to","split","auto_stop"])&&day(body.date_from)&&day(body.date_to)&&body.date_from<=body.date_to&&["tune","all","validate"].includes(body.split)&&typeof body.auto_stop==="boolean");
-  if(/^\/replay\/[A-Za-z0-9_-]{1,128}\/advance$/.test(route))return !!(obj(["n"])&&Number.isSafeInteger(body.n)&&body.n>=1&&body.n<=1000);
-  if(/^\/replay\/[A-Za-z0-9_-]{1,128}\/control$/.test(route))return !!(obj(["action"])&&["RESUME","STOP_NEW","FLATTEN_HALT"].includes(body.action));
-  return false;
- }
- if(qs===undefined)return ["/dates","/health/data-quality"].includes(route)||/^\/replay\/[A-Za-z0-9_-]{1,128}$/.test(route);
+ if(post)return false; // V7.1: all legacy replay/backtest traffic retired.
+ if(qs===undefined)return ["/dates","/health/data-quality"].includes(route);
  const q=new URLSearchParams(qs), keys=[...q.keys()], exact=(want)=>keys.length===want.length&&want.every(k=>q.has(k));
  if(route==="/latest")return exact(["session"])&&session(q.get("session"));
  if(route==="/daily")return exact(["days"])&&q.get("days")==="20";
@@ -57,3 +50,4 @@ function allowedApi(path,body){
 function csvCell(v){let s=String(v??"");if(/^[\x00-\x20]*[=+@-]|^[\t\r\n]/.test(s)&&!/^[-+]?[0-9]+(?:\.[0-9]+)?$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 const result={finite,bars,replay,allowed,dateRows,safeLink,protectedPath,allowedApi,csvCell};if(typeof module!=="undefined")module.exports=result;else root.TMFCore=result;
 })(globalThis);
+

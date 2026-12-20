@@ -1,0 +1,11 @@
+# Merge these into the repository's existing .gitignore; don't overwrite it.
+__pycache__/
+*.pyc
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+private/
+runs/
+.env*
+_site/
+local-ci-security.json

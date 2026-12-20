@@ -1,4 +1,4 @@
-name: TMF verification and Pages deployment
+name: TMF V7.1 verification and protected Pages deployment
 on:
   pull_request:
   push:
@@ -10,6 +10,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      hosted_ready: ${{ steps.release.outputs.hosted_ready }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -20,8 +22,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: node --test test_core.cjs test_app.cjs test_broker.cjs test_security.cjs
-      - run: python -m unittest -v test_bridge test_security test_pages
+      - run: node --test test_core.cjs test_app.cjs test_broker.cjs test_security.cjs test_quant_ui.cjs
+      - run: python -m unittest -v test_bridge test_security test_pages test_v71
+      - run: python -m unittest discover -s quantlab_tests -v
+      - run: node --check quant-ui.js
+      - name: Production readiness (loopback-only backend is not a hosted replacement)
+        id: release
+        run: |
+          echo "hosted_ready=false" >> "$GITHUB_OUTPUT"
+          echo "Local V7.1 validated. Public Pages cutover blocked until authenticated hosted service, persistence and native/browser gates are verified."
       - run: python security_audit.py --out local-ci-security.json
   build:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -49,8 +58,8 @@ jobs:
         with:
           path: _site
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.verify.outputs.hosted_ready == 'true'
+    needs: [verify, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
