@@ -1,0 +1,13 @@
+const {test}=require("node:test"),a=require("node:assert/strict"),c=require("./core.js");
+const bar={bar_end_utc:"2026-12-15T01:05:00Z",open:20000,high:20020,low:19998,close:20012,volume:10};
+const rep={id:"fixture",cursor:1,total_bars:2,session:"day",mode:"observe",halted:false,night_observe_only:false,bars:[bar],events:[],trades:[]};
+test("numeric strings normalize; null and fake zero reject",()=>{a.equal(c.bars([{...bar,open:"20000"}])[0].open,20000);a.throws(()=>c.bars([{...bar,open:null}]));a.throws(()=>c.bars([{...bar,volume:-1}]));});
+test("bad range, duplicate, time ordering, missing zone",()=>{a.throws(()=>c.bars([{...bar,high:1}]));a.throws(()=>c.bars([bar,bar]));a.throws(()=>c.bars([{...bar,bar_end_utc:"2026-12-15T01:05:00"}]));a.throws(()=>c.bars([bar,{...bar,bar_end_utc:"2026-12-15T01:00:00Z"}]));});
+test("daily schema",()=>a.equal(c.bars([{...bar,trade_date:"2026-12-15"}],"trade_date").length,1));
+test("replay authentication, busy and uncertain gate",()=>{for(const g of [{},{auth:true,busy:true},{auth:true,uncertain:true}])a.equal(c.allowed(rep,g).advance,false);a.equal(c.allowed(rep,{auth:true}).resume,true);});
+test("night only, halt and final bar",()=>{const n={...rep,session:"night",night_observe_only:true};a.equal(c.allowed(n,{auth:true}).resume,false);a.equal(c.allowed(n,{auth:true}).advance,true);a.throws(()=>c.replay({...n,mode:"paper"}));a.equal(c.allowed({...rep,cursor:2},{auth:true}).advance,false);a.equal(c.allowed({...rep,halted:true},{auth:true}).resume,false);});
+test("reject future-bar leak and invalid replay transitions",()=>{a.equal(c.replay(rep).id,"fixture");a.throws(()=>c.replay({...rep,cursor:0}));a.throws(()=>c.replay({...rep,id:"other"},rep));a.throws(()=>c.replay({...rep,cursor:3}));});
+test("dates restrict malformed or cross-session values",()=>a.equal(c.dateRows([{trade_date:"2026-12-15",contract:"TMF202612",session:"day"},{contract:"a|b",trade_date:"2026-12-15",session:"night"},{trade_date:"<b>",contract:"x",session:"day"}]).length,1));
+test("auth only protected routes",()=>{a.equal(c.protectedPath("/latest?session=day"),false);a.equal(c.protectedPath("/api/intel/search"),false);a.equal(c.protectedPath("/replay/x/advance"),true);a.equal(c.protectedPath("/backtest"),true)});
+test("URL schemes and credential rejection",()=>{a.equal(c.safeLink("javascript:alert(1)"),null);a.equal(c.safeLink("https://u:p@example.com"),null);a.equal(c.safeLink("https://example.org"),"https://example.org/")});
+test("CSV formula safety, quoting and numeric negatives",()=>{a.equal(c.csvCell(" =CMD()"),'"\' =CMD()"');a.equal(c.csvCell("-123"),'"-123"');a.equal(c.csvCell('a"b'),'"a""b"')});
