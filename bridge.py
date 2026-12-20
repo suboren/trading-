@@ -50,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._safe_host():
             return self._send({"error":"Host not allowed"},403)
         path = urlparse(self.path).path
-        if path in ("/","/index.html","/ui.css","/core.js","/app.js","/config.js"):
+        if path in ("/","/index.html","/ui.css","/core.js","/broker.js","/app.js","/config.js"):
             filename = "index.html" if path=="/" else path[1:]
             data = (ROOT/filename).read_bytes()
             self.send_response(200)

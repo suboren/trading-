@@ -5,3 +5,14 @@
 
 /* Compact, usable controls; avoid noisy decoration. */
 .result h3{font-size:15px;line-height:1.4}.result .source{margin:5px 0}.evidence-tag{display:inline-block;margin:3px 5px 3px 0;padding:3px 7px;border:1px solid var(--line);border-radius:4px;font-size:11px}.result.stale{border-left:2px solid var(--warn);padding-left:12px}.intel-controls input{min-width:0}.table-wrap{overscroll-behavior:contain}.panel-head{flex-wrap:wrap}.panel-head h2{flex-shrink:0}.nav button{min-height:42px}.rowline select{max-width:100%}.progress{height:8px}.quality-unknown{color:var(--warn)}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}@media(max-width:430px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.quote{align-items:flex-start;flex-direction:column}.rowline button{min-height:40px}.panel-head .rowline{width:100%}.log-toolbar{flex-wrap:wrap}.topbar .right{flex-wrap:wrap}}
+
+/* Broker directory — link-only, responsive and keyboard-friendly. */
+.broker-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.broker-link{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:8px;padding:12px;text-decoration:none;color:var(--fg);min-width:0}
+.broker-link:hover,.broker-link:focus-visible{border-color:var(--accent);text-decoration:none}
+.broker-link small{display:block;max-width:100%;overflow-wrap:anywhere;font-size:.72rem;color:var(--muted);margin-top:4px}
+.broker-link span{min-width:0}
+.broker-button{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+.broker-button[hidden]{display:none}
+.broker-account{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
+@media(max-width:480px){.broker-grid{grid-template-columns:1fr}.broker-account{grid-template-columns:1fr 1fr}}

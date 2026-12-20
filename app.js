@@ -128,5 +128,24 @@ $("snapshotFile").onchange=async()=>{const file=$("snapshotFile").files[0];if(!f
 $("intelForm").onsubmit=async e=>{e.preventDefault();if(intelBusy)return;const channels=all(".channels input:checked").map(e=>e.value),q=$("intelQuery").value.trim();if(!q||!channels.length){text("intelMessage","請輸入關鍵字並選至少一個來源");return}intelBusy=true;$("intelSearch").disabled=true;text("intelMessage","搜尋中，最多四個來源…");try{if(!await checkBridge())throw Error("CLI 未連線");intelData=checkSnapshot(await request("/api/intel/search",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:q,channels})},100000));renderIntel();text("intelMessage","搜尋結束；失敗與快照已分開標示。")}catch(e){text("intelMessage","搜尋失敗："+e.message+"。保留先前結果（非本次）。");if(intelData){intelData={...intelData,imported:true};renderIntel()}}finally{intelBusy=false;$("intelSearch").disabled=false}};
 $("intelExport").onclick=()=>intelData&&exportFile("tmf-intelligence.json",JSON.stringify(intelData,null,2));
 
+/* Broker links: frozen official catalog, no fetch, no broker credentials, no execution. */
+const BROKER=window.TMFBroker;
+let selectedBroker=BROKER.get(pref("tmf-broker-provider"))?.id||"";
+function renderBrokerPreference(id){
+ const provider=BROKER.get(id);selectedBroker=provider?.id||"";
+ $("brokerSelect").value=selectedBroker;
+ const link=$("brokerPreferredLink");link.hidden=!provider;
+ if(provider)link.setAttribute("href",provider.url);else link.removeAttribute?.("href");
+ text("brokerPreference",provider?"常用期貨商："+provider.name+" · 僅捷徑，帳戶未連線。":"尚未選擇；僅儲存期貨商代號，不代表帳戶連線。");
+}
+function initBroker(){
+ setOptions("brokerSelect",[["","未選擇"],...BROKER.PROVIDERS.map(p=>[p.id,p.name])],selectedBroker);
+ // All content is immutable allowlisted directory and escaped. No user-supplied URLs.
+ put("brokerDirectory",BROKER.PROVIDERS.map(p=>'<a class="broker-link" href="'+esc(p.url)+'" target="_blank" rel="noopener noreferrer"><span><strong>'+esc(p.name)+'</strong><small>'+esc(new URL(p.url).hostname)+'</small></span><span aria-hidden="true">↗</span></a>').join(""));
+ $("brokerSelect").onchange=()=>{const id=$("brokerSelect").value;renderBrokerPreference(id);save("tmf-broker-provider",selectedBroker)};
+ renderBrokerPreference(selectedBroker);
+}
+initBroker();
+
 setTheme(pref("tmf-theme","dark"));loginUI();emptyMarket();renderReplay();renderBars();$("btExport").disabled=true;$("intelExport").disabled=true;market();daily();refreshHealth();
 setInterval(()=>{if(current==="market"&&!marketBusy){market();daily()}},300000);

@@ -46,7 +46,7 @@ class HttpTest(unittest.TestCase):
             with urllib.request.urlopen(req,timeout=4) as r:return r.status,r.read()
         except urllib.error.HTTPError as e:return e.code,e.read()
     def test_static_allowlist(self):
-        for path in ("/","/ui.css","/core.js","/app.js","/config.js"):
+        for path in ("/","/ui.css","/core.js","/broker.js","/app.js","/config.js"):
             self.assertEqual(self.http(path)[0],200)
         self.assertEqual(self.http("/collect_intel.py")[0],404)
         self.assertEqual(self.http("/",host="evil.example")[0],403)
@@ -57,6 +57,10 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(self.http("/api/intel/search",good,f"http://localhost:{bridge.PORT}")[0],403)
         self.assertEqual(self.http("/api/intel/search",{"query":"--help","channels":["web"]},self.url)[0],400)
         self.assertEqual(self.http("/api/intel/search",{"query":"q","channels":["x"]},self.url)[0],400)
+    def test_no_broker_order_or_account_routes(self):
+        for path in ("/api/broker/orders","/api/broker/account","/api/broker/connect"):
+            self.assertEqual(self.http(path)[0],404)
+            self.assertEqual(self.http(path,{"provider":"F002"},self.url)[0],404)
     def test_result_and_cache(self):
         q="fixture-query"
         item=normalize({"title":"Test","url":"https://example.org/a"},"web",q,None,now())
