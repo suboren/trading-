@@ -10,7 +10,7 @@
 <aside class="rail">
  <div class="brand"><div class="mark">∿</div><div><strong>TMF / DESK</strong><small>微台指研究工作台</small></div></div>
  <nav class="nav" aria-label="主選單">
- <button class="active" data-view="market"><i>▥</i>市場總覽</button><button data-view="replay"><i>▷</i>盤勢 Replay</button><button data-view="bars"><i>▤</i>K 棒資料</button><button data-view="backtest"><i>⌁</i>回測與驗證</button><button data-view="intel"><i>◎</i>市場情報</button><button data-view="broker"><i>↗</i>券商入口</button><button data-view="health"><i>◉</i>資料品質</button>
+ <button class="active" data-view="market"><i>▥</i>市場總覽</button><button data-view="replay"><i>▷</i>盤勢 Replay</button><button data-view="bars"><i>▤</i>K 棒資料</button><button data-view="backtest"><i>⌁</i>回測與驗證</button><button data-view="intel"><i>◎</i>市場情報</button><button data-view="broker"><i>↗</i>券商入口</button><button data-view="security"><i>◈</i>資安中心</button><button data-view="health"><i>◉</i>資料品質</button>
  </nav>
  <div class="rail-bottom"><div class="muted">研究模式 · 不下單</div><div class="source">行情：臺灣期貨交易所／TMF API<br>情報與交易資料完全分離</div><a href="classic.html">開啟舊版工作台 ↗</a></div>
 </aside>
@@ -28,7 +28,7 @@
 </div><div class="stack">
 <div class="panel"><div class="panel-head"><h2>資料狀態</h2><button data-goto="health">詳細</button></div><div class="panel-body"><div id="marketHealth" class="empty">尚未完成驗證</div></div></div>
 <div class="panel"><div class="panel-head"><h2>市場情報</h2><span class="chip">Agent Reach</span></div><div class="panel-body"><div class="notice">網路消息獨立於行情與回測，未連線時不顯示假情報。</div><div id="marketIntel" style="margin:12px 0" class="source">尚無搜尋結果</div><button class="primary" data-goto="intel">搜尋產業與市場消息</button></div></div>
-<div class="panel"><div class="panel-head"><h2>研究入口</h2></div><div class="panel-body stack"><button data-goto="replay">開啟盤勢演練 →</button><button data-goto="backtest">執行策略回測 →</button><button data-goto="bars">查閱歷史 K 棒 →</button><button data-goto="broker">券商／期貨商入口 →</button><a href="https://www.tradingview.com/chart/" target="_blank" rel="noopener noreferrer">TradingView 外部圖表 ↗</a><small>請在外部圖表確認微台指合約與換月；不預填未核實代號。</small></div></div>
+<div class="panel"><div class="panel-head"><h2>研究入口</h2></div><div class="panel-body stack"><button data-goto="replay">開啟盤勢演練 →</button><button data-goto="backtest">執行策略回測 →</button><button data-goto="bars">查閱歷史 K 棒 →</button><button data-goto="broker">券商／期貨商入口 →</button><button data-goto="security">資安審查 →</button><a href="https://www.tradingview.com/chart/" target="_blank" rel="noopener noreferrer">TradingView 外部圖表 ↗</a><small>請在外部圖表確認微台指合約與換月；不預填未核實代號。</small></div></div>
 </div></div></section>
 <section class="view" id="replay" hidden>
 <div class="page-head"><div><h1>盤勢 Replay</h1><p class="muted">逐根回放 · 後端執行訊號、成交與風控 · 不真實下單</p></div></div>
@@ -45,15 +45,27 @@
 <div class="rowline"><label for="brokerSelect">常用期貨商</label><select id="brokerSelect"><option value="">未選擇</option></select><a class="broker-button" id="brokerPreferredLink" target="_blank" rel="noopener noreferrer" hidden>開啟常用期貨商 ↗</a></div>
 <p class="source" id="brokerPreference" role="status">尚未選擇；僅儲存期貨商代號，不代表帳戶連線。</p>
 <div id="brokerDirectory" class="broker-grid" style="margin-top:12px"></div></div></div>
-<div class="panel"><div class="panel-head"><h2>帳戶唯讀查詢</h2><span class="chip">規劃中 · 未連線</span></div><div class="panel-body">
-<div class="metrics broker-account"><div><small>帳戶權益</small><strong>—</strong></div><div><small>可用保證金</small><strong>—</strong></div><div><small>持倉／未實現損益</small><strong>—</strong></div></div>
-<div class="notice">目前沒有取得任何券商帳戶資料，以上不是零餘額或零持倉。唯讀 API 需另行申請、核對券商權限與資料契約後才會實作。</div>
+<div class="panel"><div class="panel-head"><h2>帳戶唯讀查詢</h2><span class="chip" id="brokerAccountStatus">未連線</span></div><div class="panel-body">
+<div class="metrics broker-account"><div><small>帳戶權益</small><strong id="brokerEquity">—</strong></div><div><small>可用保證金</small><strong id="brokerMargin">—</strong></div><div><small>持倉筆數</small><strong id="brokerPositionsCount">—</strong></div></div>
+<div class="notice" id="brokerAccountInfo" role="status">目前沒有取得任何券商帳戶資料。需指定期貨商並驗證唯讀 API 權限。</div>
+<div class="rowline" style="margin-top:12px"><button id="brokerSnapshot">匯入本機唯讀快照</button><input id="brokerSnapshotFile" type="file" accept=".json,application/json" hidden><button id="brokerSnapshotClear">清除資料</button></div>
+<div id="brokerPositionTable" class="table-wrap empty" style="margin-top:12px">尚無持倉資料。</div>
+<small>匯入僅限本機預覽、記憶體中顯示，不會上傳或證明實際帳戶已連線。</small>
 </div></div></div><div class="stack">
 <div class="panel"><div class="panel-head"><h2>連線狀態</h2></div><div class="panel-body stack"><div class="kv"><span>券商網站</span><span>可開啟</span></div><div class="kv"><span>認證／帳戶 API</span><span>未串接</span></div><div class="kv"><span>即時券商行情</span><span>未串接</span></div><div class="kv"><span>實單下單、改單、刪單</span><span>未提供</span></div><p class="source">離開工作台後，官方網站由券商自行管理。工作台不傳送期貨合約、交易方向、數量、TMF token 或帳戶憑證。</p></div></div>
 <div class="panel"><div class="panel-head"><h2>下一階段唯讀功能</h2></div><div class="panel-body stack"><div class="kv"><span>帳戶權益及保證金</span><span>待確認 API</span></div><div class="kv"><span>持倉與未實現損益</span><span>待確認 API</span></div><div class="kv"><span>行情及資料時間</span><span>待確認授權</span></div><div class="notice">一律與 Replay／回測及 Agent Reach 隔離。沒有券商、認證或行情資料時，不生成假資料。</div></div></div>
 </div></div></section>
+<section id="security" class="view" hidden>
+<div class="page-head"><div><h1>資安中心</h1><p class="muted">本機原始碼審查 · 不掃描網站、不連券商、不執行攻擊</p></div><div class="actions"><button id="secRun" class="primary">執行本機審查</button><button id="secImport">匯入報告</button><input id="secFile" type="file" accept=".json,application/json" hidden><button id="secExport" disabled>匯出 JSON</button></div></div>
+<div class="notice" id="secStatus" role="status">尚未審查。以本機固定檔案為範圍，預覽檔可匯入離線報告。結果並非正式服務安全認證。</div>
+<div id="secMetrics" class="metrics sec-metrics"><div class="metric"><small>通過狹義檢查</small><b>—</b></div><div class="metric"><small>未通過</small><b>—</b></div><div class="metric"><small>需人工審閱</small><b>—</b></div><div class="metric"><small>未測試</small><b>—</b></div></div>
+<div class="layout" style="margin-top:14px"><div class="stack">
+<div class="panel"><div class="panel-head"><h2>檢查結果與修復建議</h2><select id="secFilter" aria-label="檢查結果篩選"><option value="">全部狀態</option><option value="fail">未通過</option><option value="review">需人工審閱</option><option value="not_tested">未測試</option><option value="pass">通過狹義檢查</option></select></div><div id="secFindings" class="panel-body empty">尚無報告。</div></div>
+<div class="panel"><div class="panel-head"><h2>資產證據</h2><small>SHA-256 / 本機檔案</small></div><div class="table-wrap empty" id="secManifest">尚無報告。</div></div>
+</div><div class="stack"><div class="panel"><div class="panel-head"><h2>本次工作階段紀錄</h2><button id="secClear">清除紀錄</button></div><div id="secHistory" class="panel-body empty">尚無紀錄</div></div>
+<div class="panel"><div class="panel-head"><h2>範圍與限制</h2></div><div class="panel-body stack"><div class="kv"><span>檢查器</span><span>本機固定規則</span></div><div class="kv"><span>正式服務安全</span><span>未測試</span></div><div class="kv"><span>券商唯讀權限</span><span>未測試</span></div><div class="kv"><span>外部滲透測試</span><span>未啟用</span></div><div class="notice">不使用券商帳密或 TMF 登入憑證。不輸出秘密原文；報告只包含固定檔名、行號、雜湊及修復建議。</div><small>設計參考 ARTEX 與 Claude-BugHunter；本版為獨立防禦性實作，未安裝上游工具。</small></div></div></div></div></section>
 <section id="health" class="view" hidden><div class="page-head"><div><h1>資料品質與系統驗證</h1><p class="muted">檢查資料完整性、引擎一致性、測試與匯入排程</p></div><button id="healthRefresh" class="primary">重新檢查</button></div><div class="panel"><div class="panel-head"><h2>後端驗證結果</h2><span id="healthStatus" class="chip">等待檢查</span></div><div id="healthResults" class="panel-body empty">尚無結果</div></div></section>
 <footer class="footer">TMF / DESK · 僅供研究與模擬，僅提供期貨商官方入口，未串接帳戶、不真實下單。資料來源及時間以後端為準。設計參考 <a href="https://github.com/heydamir/unslop" target="_blank" rel="noopener noreferrer">Unslop</a>（Damir Sokolovsky，CC BY 4.0）。</footer>
 </main></div></div>
 <dialog id="loginDialog"><form id="loginForm"><h2>登入研究工作台</h2><p class="muted">使用原有 Supabase Email 登入（需既有帳號及允許的重新導向網址）。</p><input type="email" id="email" required placeholder="Email" autocomplete="email"><div class="actions"><button type="submit" class="primary" id="sendLogin">寄送登入連結</button><button type="button" id="closeLogin">取消</button></div><p id="loginMessage" class="source" style="margin-top:10px"></p></form></dialog>
-<script src="config.js"></script><script src="core.js"></script><script src="broker.js"></script><script src="app.js"></script></body></html>
+<script src="config.js"></script><script src="core.js"></script><script src="broker.js"></script><script src="security.js"></script><script src="app.js"></script></body></html>

@@ -4,6 +4,7 @@ import json
 import pathlib
 import shutil
 import collections
+from security_audit import audit, csp
 from collect_intel import ALLOWED, query_checked, collect_one, merge_results, failure, now
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -14,6 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 PORT = 8765
 CHANNELS = frozenset(ALLOWED)
 LOCK = threading.Lock()
+AUDIT_LOCK = threading.Lock()
 
 CACHE = collections.OrderedDict()
 MAX_CACHE = 8
@@ -36,10 +38,17 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return self._safe_host() and origin == "http://"+self.headers.get("Host","")
 
+    def _security_headers(self):
+        self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("X-Frame-Options","DENY")
+        self.send_header("Permissions-Policy","camera=(), microphone=(), geolocation=()")
+        self.send_header("Content-Security-Policy",csp((ROOT/"config.js").read_text(encoding="utf-8") if (ROOT/"config.js").is_file() and not (ROOT/"config.js").is_symlink() and (ROOT/"config.js").stat().st_size<=300000 else ""))
+
     def _send(self, obj, status=200):
         data = json.dumps(obj,ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type","application/json; charset=utf-8")
+        self._security_headers()
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Length",str(len(data)))
@@ -50,13 +59,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self._safe_host():
             return self._send({"error":"Host not allowed"},403)
         path = urlparse(self.path).path
-        if path in ("/","/index.html","/ui.css","/core.js","/broker.js","/app.js","/config.js"):
+        if path in ("/","/index.html","/ui.css","/core.js","/broker.js","/security.js","/app.js","/config.js"):
             filename = "index.html" if path=="/" else path[1:]
             data = (ROOT/filename).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type",("text/css" if filename.endswith(".css") else "application/javascript" if filename.endswith(".js") else "text/html")+"; charset=utf-8")
-            self.send_header("Referrer-Policy","no-referrer")
-            self.send_header("X-Frame-Options","DENY")
+            self._security_headers()
             self.send_header("Content-Length",str(len(data)))
             self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("Cache-Control","no-store")
@@ -72,6 +80,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._same_origin():
             return self._send({"error":"僅接受本機同源 UI 的搜尋"},403)
+        if self.path=="/api/security/audit":
+            # No target, URL, path, command or credentials accepted.
+            if self.headers.get("Content-Type","").split(";")[0].strip()!="application/json":
+                return self._send({"error":"Expected JSON"},415)
+            try:
+                size=int(self.headers.get("Content-Length",0))
+                if not 0<size<=32 or json.loads(self.rfile.read(size))!={}:
+                    return self._send({"error":"Fixed local review accepts {} only"},400)
+            except (ValueError,TypeError):
+                return self._send({"error":"Invalid request"},400)
+            if not AUDIT_LOCK.acquire(blocking=False):
+                return self._send({"error":"Review already running"},429)
+            try:
+                return self._send(audit(ROOT))
+            finally:
+                AUDIT_LOCK.release()
         if self.path!="/api/intel/search":
             return self._send({"error":"Not found"},404)
         if self.headers.get("Content-Type","").split(";")[0].strip()!="application/json":

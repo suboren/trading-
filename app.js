@@ -19,14 +19,14 @@ const hash=new URLSearchParams(location.hash.slice(1));
 if(hash.has("access_token")&&!AUTH_READY)history.replaceState(null,"",location.pathname+location.search);
 if(hash.has("access_token")&&AUTH_READY){set("tmf-vnext-rep","");set("tmf-vnext-uncertain","");uncertain="";token=hash.get("access_token");set("tmf-vnext-token",token);history.replaceState(null,"",location.pathname+location.search)}
 function loginUI(){text("login",token?"登出":AUTH_READY?"登入":"設定登入");text("loginStatus",token?(authVerified?"API 已驗證":"憑證待 API 驗證"):AUTH_READY?"未登入":"登入尚未設定");setReplayControls();all("[data-bt]").forEach(b=>b.disabled=!token||btBusy)}
-function clearSession(){authEpoch++;authVerified=false;token="";set("tmf-vnext-token","");set("tmf-vnext-rep","");uncertain="";set("tmf-vnext-uncertain","");repBusy=false;btBusy=false;btEpoch++;stopPlay();rep=null;bt=null;repInitialized=false;renderReplay();put("btMetrics","");chart("equityChart",[],"line");chart("ddChart",[],"line");table("btDaily",[],[]);table("btTrades",[],[]);$("btExport").disabled=true;text("btStatus","已清除本機演練與回測內容；後端狀態不受影響。");loginUI()}
+function clearSession(){clearBrokerSnapshot();authEpoch++;authVerified=false;token="";set("tmf-vnext-token","");set("tmf-vnext-rep","");uncertain="";set("tmf-vnext-uncertain","");repBusy=false;btBusy=false;btEpoch++;stopPlay();rep=null;bt=null;repInitialized=false;renderReplay();put("btMetrics","");chart("equityChart",[],"line");chart("ddChart",[],"line");table("btDaily",[],[]);table("btTrades",[],[]);$("btExport").disabled=true;text("btStatus","已清除本機演練與回測內容；後端狀態不受影響。");loginUI()}
 function apiStatus(ok,msg){$("apiStatus").className=ok?"ok":"bad";put("apiStatus",'<span class="status-dot"></span>'+esc(msg))}
 async function request(url,options={},timeout=25000){
  const ctrl=new AbortController(), clock=setTimeout(()=>ctrl.abort(),timeout);
  try{const r=await fetch(url,{...options,signal:ctrl.signal,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});let d;try{d=await r.json()}catch{throw Error("非 JSON 回應（HTTP "+r.status+"）")};if(!r.ok)throw Error("HTTP "+r.status+" · "+(typeof d.detail==="string"?d.detail:typeof d.error==="string"?d.error:r.statusText));return d}
  catch(e){if(e.name==="AbortError")throw Error("連線逾時");throw e}finally{clearTimeout(clock)}
 }
-async function api(path,body){if(!validHTTPS(API))throw Error("API_BASE 必須是 HTTPS origin");const isPrivate=CORE.protectedPath(path), epoch=authEpoch,headers={};if(isPrivate){if(!token)throw Error("需要登入");headers.Authorization="Bearer "+token}if(body!==undefined)headers["Content-Type"]="application/json";try{const d=await request(API+path,{method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body)},body===undefined?20000:90000);if(isPrivate&&epoch!==authEpoch)throw Error("登入狀態已變更");if(isPrivate){authVerified=true;loginUI()}return d}catch(e){if(isPrivate&&epoch===authEpoch&&e.message.includes("HTTP 401"))clearSession();throw e}}
+async function api(path,body){if(!CORE.allowedApi(path,body))throw Error("不允許的研究 API 路由或參數");if(!validHTTPS(API))throw Error("API_BASE 必須是 HTTPS origin");const isPrivate=CORE.protectedPath(path), epoch=authEpoch,headers={};if(isPrivate){if(!token)throw Error("需要登入");headers.Authorization="Bearer "+token}if(body!==undefined)headers["Content-Type"]="application/json";try{const d=await request(API+path,{method:body===undefined?"GET":"POST",headers,body:body===undefined?undefined:JSON.stringify(body)},body===undefined?20000:90000);if(isPrivate&&epoch!==authEpoch)throw Error("登入狀態已變更");if(isPrivate){authVerified=true;loginUI()}return d}catch(e){if(isPrivate&&epoch===authEpoch&&e.message.includes("HTTP 401"))clearSession();throw e}}
 const query=(path,obj)=>path+"?"+new URLSearchParams(obj);
 const metric=(name,v)=>'<div class="metric"><small>'+esc(name)+'</small><b>'+esc(v)+'</b></div>';
 const kv=(name,v)=>'<div class="kv"><span>'+esc(name)+'</span><span>'+esc(v)+'</span></div>';
@@ -130,9 +130,25 @@ $("intelExport").onclick=()=>intelData&&exportFile("tmf-intelligence.json",JSON.
 
 /* Broker links: frozen official catalog, no fetch, no broker credentials, no execution. */
 const BROKER=window.TMFBroker;
-let selectedBroker=BROKER.get(pref("tmf-broker-provider"))?.id||"";
+let selectedBroker=BROKER.get(pref("tmf-broker-provider"))?.id||"", brokerSnapshot=null, brokerEpoch=0;
+const localBrokerMode=location.protocol==="file:"||location.protocol==="http:"&&["127.0.0.1","localhost"].includes(location.hostname);
+function clearBrokerSnapshot(){
+ brokerEpoch++;brokerSnapshot=null;
+ text("brokerAccountStatus","未連線");text("brokerEquity","—");text("brokerMargin","—");text("brokerPositionsCount","—");text("brokerPositionTable","尚無持倉資料。");text("brokerAccountInfo","尚未取得券商資料；需指定期貨商與驗證唯讀權限。");
+}
+function displayBrokerSnapshot(raw){
+ if(!localBrokerMode||!selectedBroker)throw Error("請在本機選擇期貨商，不可在公開網站匯入帳戶資料");
+ const snap=BROKER.validateReadOnlySnapshot(raw,selectedBroker);brokerSnapshot=snap;
+ text("brokerAccountStatus","本機快照 · 未連線");text("brokerEquity",num(snap.equity));text("brokerMargin",num(snap.available_margin));text("brokerPositionsCount",snap.positions.length);
+ text("brokerAccountInfo",(snap.stale?"陳舊快照":"匯入快照")+" · "+snap.as_of+" · 非即時、來源未獨立驗證，不會送往交易引擎。");
+ table("brokerPositionTable",["合約","方向","口數","平均成本","未實現損益"],snap.positions.map(p=>[esc(p.contract),esc(p.side),esc(p.quantity),esc(num(p.average_price)),esc(num(p.unrealized_pnl))]));
+}
+$("brokerSnapshot").disabled=!localBrokerMode;
+$("brokerSnapshot").onclick=()=>{if(localBrokerMode)$("brokerSnapshotFile").click()};
+$("brokerSnapshotClear").onclick=clearBrokerSnapshot;
+$("brokerSnapshotFile").onchange=async()=>{const f=$("brokerSnapshotFile").files?.[0];if(!f)return;const epoch=++brokerEpoch;try{if(!localBrokerMode||f.size>100000)throw Error("僅允許本機小型快照");const raw=JSON.parse(await f.text());if(epoch===brokerEpoch)displayBrokerSnapshot(raw)}catch(e){if(epoch===brokerEpoch){clearBrokerSnapshot();text("brokerAccountInfo","匯入拒絕：格式、來源或範圍不符。")}}finally{$("brokerSnapshotFile").value=""}};
 function renderBrokerPreference(id){
- const provider=BROKER.get(id);selectedBroker=provider?.id||"";
+ const provider=BROKER.get(id);if(selectedBroker!==(provider?.id||""))clearBrokerSnapshot();selectedBroker=provider?.id||"";
  $("brokerSelect").value=selectedBroker;
  const link=$("brokerPreferredLink");link.hidden=!provider;
  if(provider)link.setAttribute("href",provider.url);else link.removeAttribute?.("href");
@@ -146,6 +162,33 @@ function initBroker(){
  renderBrokerPreference(selectedBroker);
 }
 initBroker();
+
+/* Local-only security task history. Never send trading token or external target. */
+const SECURITY=window.TMFSecurity;
+let secReports=[],secCurrent=null,secBusy=false,secEpoch=0;
+const secLabels={pass:"通過狹義檢查",fail:"未通過",review:"需人工審閱",not_tested:"未測試"};
+function renderSecurity(){
+ const report=secCurrent?.report;
+ $("secExport").disabled=!report;
+ put("secMetrics",Object.entries(secLabels).map(([k,v])=>metric(v,report?report.counts[k]:"—")).join(""));
+ if(!report){text("secFindings","尚無報告。");text("secManifest","尚無報告。");text("secHistory","尚無紀錄");return}
+ text("secStatus",(secCurrent.imported?"匯入報告（來源未獨立驗證）":"本機固定檔案審查已完成")+" · "+report.generated_at+" · "+report.run_id+"。不代表正式服務安全。");
+ const filter=$("secFilter").value;
+ const displayed=report.findings.filter(f=>!filter||f.status===filter);
+ put("secFindings",displayed.length?displayed.map(f=>'<article class="sec-finding"><div class="rowline"><span class="sec-status '+esc(f.status)+'">'+esc(secLabels[f.status])+'</span><strong>'+esc(f.id+" · "+f.title)+'</strong></div><p>'+esc(f.details)+'</p><p class="muted">修復：'+esc(f.recommendation)+'</p>'+(f.evidence.length?'<details><summary>證據位置（'+f.evidence.length+'）</summary><ul>'+f.evidence.map(e=>'<li>'+esc(e.file+":"+e.line)+'</li>').join("")+'</ul></details>':"")+'</article>').join(""):"沒有符合篩選條件的項目。");
+ $("secFindings").classList.remove("empty");
+ table("secManifest",["檔案","bytes","SHA-256"],report.manifest.map(m=>[esc(m.file),esc(m.bytes),'<code class="digest">'+esc(m.sha256)+'</code>']));
+ put("secHistory",secReports.map((r,i)=>'<button class="sec-history" data-sec-run="'+i+'">'+esc(r.report.generated_at)+'<small>'+esc((r.imported?"匯入":"本機")+" · 未通過 "+r.report.counts.fail+" · 待審 "+r.report.counts.review)+'</small></button>').join(""));
+ $("secHistory").classList.remove("empty");all("[data-sec-run]").forEach(b=>b.onclick=()=>{const r=secReports[Number(b.dataset.secRun)];if(r){secCurrent=r;renderSecurity()}});
+}
+function acceptSec(raw,imported){const report=SECURITY.validate(raw);secCurrent={report,imported};secReports=[secCurrent,...secReports].slice(0,5);renderSecurity()}
+$("secRun").onclick=async()=>{if(secBusy)return;if(location.protocol!=="http:"||!["127.0.0.1","localhost"].includes(location.hostname)){text("secStatus","請啟動本機 bridge.py 或匯入 CLI 報告。靜態預覽不執行掃描。");return}
+ secBusy=true;const epoch=++secEpoch;$("secRun").disabled=true;text("secStatus","檢查固定原始碼檔案中…");try{const raw=await request("/api/security/audit",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},12000);if(epoch===secEpoch)acceptSec(raw,false)}catch(e){if(epoch===secEpoch)text("secStatus","審查失敗，未取得新報告："+e.message)}finally{secBusy=false;$("secRun").disabled=false}};
+$("secImport").onclick=()=>$("secFile").click();
+$("secFile").onchange=async()=>{const f=$("secFile").files?.[0];if(!f)return;const epoch=++secEpoch;try{if(f.size>200000)throw Error("報告過大");const raw=JSON.parse(await f.text());if(epoch===secEpoch)acceptSec(raw,true)}catch(e){if(epoch===secEpoch)text("secStatus","匯入失敗："+e.message)}finally{$("secFile").value=""}};
+$("secFilter").onchange=renderSecurity;
+$("secClear").onclick=()=>{secEpoch++;secReports=[];secCurrent=null;renderSecurity();text("secStatus","已清除本機工作階段紀錄。")};
+$("secExport").onclick=()=>{if(secCurrent)exportFile("tmf-security-report.json",JSON.stringify(secCurrent.report,null,2))};
 
 setTheme(pref("tmf-theme","dark"));loginUI();emptyMarket();renderReplay();renderBars();$("btExport").disabled=true;$("intelExport").disabled=true;market();daily();refreshHealth();
 setInterval(()=>{if(current==="market"&&!marketBusy){market();daily()}},300000);

@@ -1,0 +1,209 @@
+{
+  "schema": "tmf-security-review-v1",
+  "run_id": "668b0bc5-c58a-4352-9298-6272220d2463",
+  "generated_at": "2026-12-20T06:14:08.653237+00:00",
+  "scope": "local_fixed_source_only",
+  "network_used": false,
+  "counts": {
+    "pass": 4,
+    "fail": 0,
+    "review": 4,
+    "not_tested": 2
+  },
+  "manifest": [
+    {
+      "file": "index.html",
+      "sha256": "e09a0a49bac211111a3563224c24834c01230abe28f4a1f227c96ae18d6d1601",
+      "bytes": 19570
+    },
+    {
+      "file": "ui.css",
+      "sha256": "f6587c749868a3fe634c710888fc780741662e5b5a1e1b64cf4f86cdb728de01",
+      "bytes": 11522
+    },
+    {
+      "file": "core.js",
+      "sha256": "78ae20aded51c1eb610c5586c7167682c1076265e5d1b70196b633a6cee19807",
+      "bytes": 5360
+    },
+    {
+      "file": "broker.js",
+      "sha256": "4f00180feba03f9e767439d5b68deb715749284043890fcf6a2944fa8ac966fb",
+      "bytes": 3010
+    },
+    {
+      "file": "app.js",
+      "sha256": "4d19f14f02439e8e5250ad6a425857e0fc7a028dbf372bb28124883ce6728bee",
+      "bytes": 45837
+    },
+    {
+      "file": "config.js",
+      "sha256": "92a1e1618cfe075504cb25a274b13c5d27030a8b773031e3a1a9b7f878e59335",
+      "bytes": 289
+    },
+    {
+      "file": "config.example.js",
+      "sha256": "92a1e1618cfe075504cb25a274b13c5d27030a8b773031e3a1a9b7f878e59335",
+      "bytes": 289
+    },
+    {
+      "file": "bridge.py",
+      "sha256": "066a9ff89dda6bd647f42d0083781a03c6e74bd1966fbb3ad6d4b7c3d15fe69c",
+      "bytes": 6569
+    },
+    {
+      "file": "collect_intel.py",
+      "sha256": "c541ae0ee6dbfd218449f4a29dfad833198f4a5af33a472b3d941e1a38ccbf93",
+      "bytes": 9486
+    },
+    {
+      "file": "security_audit.py",
+      "sha256": "6901581faa3a5fd4c3fbb670e84947fabb757dc8ac18bf9b15a4d9bca2f7a041",
+      "bytes": 7722
+    },
+    {
+      "file": "security.js",
+      "sha256": "792648b0133c82cf8ba9b83bf35aadd87bec55053b27d263ee65f5e9f9540cfa",
+      "bytes": 2082
+    }
+  ],
+  "findings": [
+    {
+      "id": "S01",
+      "title": "固定檔案與版本證據",
+      "status": "pass",
+      "details": "已讀取 11/11 個固定檔案。",
+      "recommendation": "缺檔時阻止宣稱審查完成；與版本管理比對 SHA-256。",
+      "evidence": []
+    },
+    {
+      "id": "S02",
+      "title": "疑似秘密資料",
+      "status": "pass",
+      "details": "候選命中僅回報檔名與行號；不是完整 secret scanner。",
+      "recommendation": "人工確認、撤銷及輪替真實洩漏的秘密；正式 CI 加專用 secret scanner。",
+      "evidence": []
+    },
+    {
+      "id": "S03",
+      "title": "外部連結與靜態腳本",
+      "status": "pass",
+      "details": "檢查 HTML script 的固定本機清單、另開視窗 rel 屬性。",
+      "recommendation": "保持腳本來源及外連清單；動態連結需另做審查。",
+      "evidence": []
+    },
+    {
+      "id": "S04",
+      "title": "本機 API 路由範圍",
+      "status": "pass",
+      "details": "靜態 AST 字串比對；不是完整路由分析。",
+      "recommendation": "本機僅允許情報與資安檢查；不加入券商或實單路由。",
+      "evidence": [
+        {
+          "file": "bridge.py",
+          "line": 73
+        },
+        {
+          "file": "bridge.py",
+          "line": 83
+        },
+        {
+          "file": "bridge.py",
+          "line": 99
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "title": "TMF API 路由閘門",
+      "status": "review",
+      "details": "存在前端 allowlist 呼叫，實際可用性需測試；後端權限仍待驗證。",
+      "recommendation": "確認每個路由、方法與帳戶歸屬；前端閘門不可代替後端授權。",
+      "evidence": [
+        {
+          "file": "app.js",
+          "line": 29
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "title": "HTML 渲染審查",
+      "status": "review",
+      "details": "列出直接 innerHTML sink 位置，需人工追蹤不可信資料。",
+      "recommendation": "以 textContent 為預設，既有模板確認所有動態值轉義；CSP 只是額外防禦。",
+      "evidence": [
+        {
+          "file": "app.js",
+          "line": 11
+        },
+        {
+          "file": "app.js",
+          "line": 35
+        }
+      ]
+    },
+    {
+      "id": "S07",
+      "title": "登入憑證與會話",
+      "status": "review",
+      "details": "目前仍使用 sessionStorage；XSS 和同源腳本可讀取，未驗證真實登入。",
+      "recommendation": "後端評估 HttpOnly/Secure/SameSite cookie 或 BFF；保留 epoch 和 401 清理。",
+      "evidence": [
+        {
+          "file": "app.js",
+          "line": 16
+        },
+        {
+          "file": "app.js",
+          "line": 20
+        },
+        {
+          "file": "app.js",
+          "line": 22
+        }
+      ]
+    },
+    {
+      "id": "S08",
+      "title": "本機安全標頭",
+      "status": "review",
+      "details": "檢查標頭宣告位置；自動測試驗證實際本地回應。",
+      "recommendation": "正式 Pages／Cloud Run 需另行配置安全標頭與檢測。",
+      "evidence": [
+        {
+          "file": "bridge.py",
+          "line": 42
+        },
+        {
+          "file": "bridge.py",
+          "line": 45
+        },
+        {
+          "file": "bridge.py",
+          "line": 53
+        },
+        {
+          "file": "bridge.py",
+          "line": 69
+        }
+      ]
+    },
+    {
+      "id": "S09",
+      "title": "正式後端與券商權限",
+      "status": "not_tested",
+      "details": "正式 API、資料庫、券商唯讀 scope、CORS、冪等及授權均未測試。",
+      "recommendation": "僅在明確授權的 staging 與測試帳號驗證。",
+      "evidence": []
+    },
+    {
+      "id": "S10",
+      "title": "依賴漏洞與 Agent 隔離",
+      "status": "not_tested",
+      "details": "沒有連線漏洞資料庫、執行 Agent 或檢查上游第三方程序。",
+      "recommendation": "鎖版、SBOM、離線審核和 CI 依賴掃描；Agent 不可接觸真實帳戶。",
+      "evidence": []
+    }
+  ]
+}

@@ -18,3 +18,11 @@ TMF 微台指工作台（GitHub Pages：https://suboren.github.io/trading-/）
 - 只在瀏覽器記住常用期貨商代號（localStorage `tmf-broker-provider`）；沒有券商登入、帳戶查詢或下單。
 - `broker.js` 內的唯讀快照檢查函式尚未接上任何服務；規格見 BROKER_READONLY_SPEC.md。
 - 測試：`node --test test_core.cjs test_app.cjs test_broker.cjs`。
+
+## 自動部署與資安中心（2026-12-20）
+
+- `.github/workflows/pages.yml`：每次推到 main 先跑全部測試與本機資安檢查，通過才用 `build_pages.py` 打包並部署 GitHub Pages。
+- `build_pages.py` 只發布 index.html、ui.css、core.js、broker.js、security.js、app.js、classic.html，並用 Actions 變數重新產生 config.js。
+- 生效前要在 repo Settings 設好：Pages 來源改成「GitHub Actions」；Actions 變數 `TMF_SUPABASE_URL`、`TMF_SUPABASE_PUBLIC_KEY`（公開 publishable key），`TMF_API_BASE` 可不設。
+- 新增「資安中心」頁（security.js）與本機券商 JSON 快照匯入；兩者只在本機 `python bridge.py` 模式可用，公開網站上停用。仍然沒有券商連線或下單。
+- 測試：`node --test test_core.cjs test_app.cjs test_broker.cjs test_security.cjs`、`python -m unittest -v test_bridge test_security test_pages`。

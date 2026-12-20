@@ -1,9 +1,9 @@
 # TMF VNext Review：測試紀錄（2026-12-20）
 
 ## 已執行
-- Node 原生測試：22/22（10 core + 7 VM fake DOM/fetch + 5 broker contract），全部 PASS。
-- Python unittest：8/8，全部 PASS（本機臨時 HTTP 埠／假 CLI，不向外部發送搜尋、不呼叫交易後端）。
-- 合計 30 項自動測試。涵蓋 OHLCV 數值、時區、日 K、排序、Replay cursor/夜盤/忙碌與不確定狀態、URL/CSV、DOM ID、離線啟動、token 隔離、登出後晚到回應、日夜盤競態、Agent Reach action items envelope、去重、舊快照、Host/Origin 與靜態資源限制。
+- Node 原生測試：29/29（10 core + 9 VM fake DOM/fetch + 5 broker contract + 5 security），全部 PASS。
+- Python unittest：14/14，全部 PASS（本機臨時 HTTP 埠／假 CLI，不向外部發送搜尋、不呼叫交易後端）。
+- 合計 43 項自動測試。涵蓋 OHLCV 數值、時區、日 K、排序、Replay cursor/夜盤/忙碌與不確定狀態、URL/CSV、DOM ID、離線啟動、token 隔離、登出後晚到回應、日夜盤競態、Agent Reach action items envelope、去重、舊快照、Host/Origin 與靜態資源限制。
 - Node 靜態語法檢查、Python 編譯檢查。
 - 原 repo index.html 審查 SHA 與實際下載檔一致。
 
@@ -20,3 +20,11 @@
 - 未來帳戶唯讀契約 fixture 拒絕多餘與秘密欄位、provider/currency mismatch、失效時間／重複持倉；null 保留，stale 標記。
 - 本地 GET/POST 券商訂單、帳戶、連線路由皆 404。沒有 broker SDK 或真實 API 呼叫。
 - 實際券商官網點開、瀏覽器視覺及連線、券商權限均未實機驗證。官方網址依期交所網站名單核對。
+
+## Security Review 增修
+- 29 Node + 14 Python，共 43/43。新增路由及參數白名單、不合法路由不發請求、資安同源空 body 無 token、報告格式與重算、候選秘密遮罩、拒絕 symlink、固定目標、CSP/安全標頭 HTTP 回應。
+- 實際本機固定檔案 audit：4 pass、0 fail、4 review、2 not_tested；附 LOCAL_SECURITY_REPORT.json。
+- 只有局部規則通過，不代表無漏洞。未掃描正式後端、外網、券商、未使用真實 Agent、未進行瀏覽器視覺驗收。
+
+## AutoDeploy 更新
+48/48 本機測試通過（30 JS + 18 Python）；新增 public-only Pages build、公開 key 限制、HTTPS URL 與唯讀快照切換清理。未使用 GitHub runner、正式部署、券商資料、瀏覽器視覺測試。

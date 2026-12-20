@@ -16,3 +16,5 @@
 .broker-button[hidden]{display:none}
 .broker-account{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
 @media(max-width:480px){.broker-grid{grid-template-columns:1fr}.broker-account{grid-template-columns:1fr 1fr}}
+
+.sec-metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px}.sec-finding{border-bottom:1px solid var(--line);padding:14px 0}.sec-finding:last-child{border-bottom:0}.sec-finding p{margin:7px 0;overflow-wrap:anywhere}.sec-status{font-size:12px;border-radius:4px;padding:4px 7px;background:var(--rail);border:1px solid var(--line)}.sec-status.pass{color:var(--accent)}.sec-status.fail{color:var(--up)}.sec-status.review{color:var(--warn)}.sec-status.not_tested{color:var(--muted)}.sec-history{display:block;text-align:left;width:100%;margin-bottom:6px;white-space:normal;overflow-wrap:anywhere}.sec-history small{display:block;color:var(--muted);margin-top:4px}.digest{font-size:11px;white-space:normal;overflow-wrap:anywhere}.sec-finding details{margin-top:8px}.sec-finding summary{cursor:pointer}@media(max-width:600px){.sec-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

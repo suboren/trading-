@@ -30,6 +30,30 @@ function allowed(r,{auth=false,busy=false,uncertain=false}={}){
 function dateRows(v){if(!Array.isArray(v))throw Error("日期格式不完整");return v.filter(x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.trade_date)&&typeof x.contract==="string"&&x.contract.length>0&&!x.contract.includes("|")&&["day","night"].includes(x.session))}
 function safeLink(v){try{const u=new URL(String(v));return ["https:","http:"].includes(u.protocol)&&!u.username&&!u.password?u.href:null}catch{return null}}
 function protectedPath(p){return p==="/backtest"||p==="/replay"||p.startsWith("/replay/")}
+// Only existing documented paper/research routes. Never act as a broker proxy.
+function allowedApi(path,body){
+ if(typeof path!=="string"||path.length>512||!path.startsWith("/")||path.startsWith("//")||/[#\\\x00-\x20]/.test(path))return false;
+ const parts=path.split("?");if(parts.length>2)return false;
+ const [route,qs]=parts, post=body!==undefined;
+ const obj=(keys)=>body&&typeof body==="object"&&!Array.isArray(body)&&Object.keys(body).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(body,k));
+ const day=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v));
+ const contract=v=>typeof v==="string"&&/^[A-Za-z0-9._-]{1,48}$/.test(v);
+ const session=v=>v==="day"||v==="night";
+ if(post){
+  if(qs!==undefined)return false;
+  if(route==="/replay")return !!(obj(["trade_date","contract","session","auto_stop"])&&day(body.trade_date)&&contract(body.contract)&&session(body.session)&&typeof body.auto_stop==="boolean");
+  if(route==="/backtest")return !!(obj(["date_from","date_to","split","auto_stop"])&&day(body.date_from)&&day(body.date_to)&&body.date_from<=body.date_to&&["tune","all","validate"].includes(body.split)&&typeof body.auto_stop==="boolean");
+  if(/^\/replay\/[A-Za-z0-9_-]{1,128}\/advance$/.test(route))return !!(obj(["n"])&&Number.isSafeInteger(body.n)&&body.n>=1&&body.n<=1000);
+  if(/^\/replay\/[A-Za-z0-9_-]{1,128}\/control$/.test(route))return !!(obj(["action"])&&["RESUME","STOP_NEW","FLATTEN_HALT"].includes(body.action));
+  return false;
+ }
+ if(qs===undefined)return ["/dates","/health/data-quality"].includes(route)||/^\/replay\/[A-Za-z0-9_-]{1,128}$/.test(route);
+ const q=new URLSearchParams(qs), keys=[...q.keys()], exact=(want)=>keys.length===want.length&&want.every(k=>q.has(k));
+ if(route==="/latest")return exact(["session"])&&session(q.get("session"));
+ if(route==="/daily")return exact(["days"])&&q.get("days")==="20";
+ if(route==="/bars")return exact(["contract","trade_date","session"])&&contract(q.get("contract"))&&day(q.get("trade_date"))&&session(q.get("session"));
+ return false;
+}
 function csvCell(v){let s=String(v??"");if(/^[\x00-\x20]*[=+@-]|^[\t\r\n]/.test(s)&&!/^[-+]?[0-9]+(?:\.[0-9]+)?$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
-const result={finite,bars,replay,allowed,dateRows,safeLink,protectedPath,csvCell};if(typeof module!=="undefined")module.exports=result;else root.TMFCore=result;
+const result={finite,bars,replay,allowed,dateRows,safeLink,protectedPath,allowedApi,csvCell};if(typeof module!=="undefined")module.exports=result;else root.TMFCore=result;
 })(globalThis);

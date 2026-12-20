@@ -1,10 +1,208 @@
+# TMF VNext AutoDeploy & Broker Read-only — 開發規格
+2026-12-20 ｜ 本文件覆蓋舊版「不得部署、不更新 GitHub、不連券商」的開發限制。
+
+**新版目標：允許更新 GitHub、啟用自動部署、綁定有正式授權的券商唯讀帳戶；下單、改單、刪單、實際平倉、自動交易永遠不在本版範圍。** 原 Replay 的控制只在紙上演練，不得轉接券商。現在尚未推送、部署或連接帳戶；原因：GitHub connector 回傳 suboren/trading- 的 pull=true、push/admin=false，未指定期貨商與取得唯讀授權。此限制不能透過尋找未授權憑證或改用其他身分繞過。
+
+## 1. GitHub 自動更新與 Pages 部署（已交付工作流程）
+目標 repo https://github.com/suboren/trading- ，正式前端 https://suboren.github.io/trading-/ ，目前預設 main。GitHub Actions 契約參考 [官方自訂 Pages workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)。本包檔案請合併至 repository root，保留原 backend、既有 public config 契約與 Git 歷史；不要覆蓋其他檔案，不自動更新第三方依賴。
+
+```mermaid
+flowchart LR
+  Commit[開發分支 Commit] --> PR[Pull Request]
+  PR --> Verify[測試與固定本機資安審查]
+  Verify -->|人工合併 / main| Main[main]
+  Main --> Verify2[主分支重跑測試]
+  Verify2 -->|成功| Build[公開檔案白名單 build_pages.py]
+  Build --> Pages[GitHub Pages 自動部署]
+  Verify2 -->|失敗| Hold[禁止部署，保留上一版]
+```
+
+- `.github/workflows/pages.yml`：PR 或 main push 跑 Node/ Python tests、固定 audit；只有 main 的非 PR event 通過才能 build 和 deploy；手動 workflow_dispatch 僅 main 可部署；不讓 fork PR 存取部署權限。
+- verify job `contents: read`，不裝 Agent Reach、不登入、不探測 production、不呼叫券商。build job 使用公開配置變數、白名單檔案、最小權限；deploy job 才需要 `pages:write`、`id-token:write`，設 github-pages environment 與 concurrency。
+- `build_pages.py` 只發布 index.html, ui.css, core.js, broker.js, security.js, app.js, 生成的 config.js, .nojekyll；不發布 Python/報告/測試/帳戶資料/秘密/完整 repo。
+- CI 如偵測固定 audit fail 或測試失敗，停止部署；review/not_tested 不等於安全，合併前人工另核對。不能把 audit pass 當真實券商安全證明。Actions 官方版本 tag 已寫入；生產部署前建議審查並鎖 SHA，避免供應鏈漂移。
+- Pages 靜態站無 Python 服務，Agent Reach 或 Security 本機執行功能仍需要本機服務／報告匯入，若要線上使用則另建獨立、有認證的後端部署路徑；本次不部署 Cloud Run，不將券商 credentials 放進 Actions 或公開 repo。
+
+### 1.1 管理者首次設定（尚未執行）
+1. 由 suboren/trading- 擁有人授權推送／建立 PR。先確認最新 main、備份 commit SHA、比對 diff，保留上一版，避免直接覆蓋目前網站。
+2. 將程式碼放在 repository root；將本包 `.github/workflows/pages.yml` 納入 commit，保留 .github。
+3. Repo Settings → Pages → Build and deployment → Source GitHub Actions；確認 environment github-pages 只允許 main、分支保護要求 verify checks；root Pages 切換需 maintainer/admin 審核，不能讓 branch deployment 與新 workflow 互相覆蓋。
+4. Settings → Secrets and variables → Actions → Variables，設定 TMF_API_BASE（可空，預設現有 TMF API origin）、TMF_SUPABASE_URL、TMF_SUPABASE_PUBLIC_KEY（現有 Supabase **public anon/publishable key**，不能用 service_role）。需核對現有原始 repo public config，不把 broker 或私人 key 當公開變數。缺 URL/key 或不合法則 build fail closed，避免部署破壞原登入。
+5. 建立 PR，通過 tests；在 staging/本機測試原行情、OTP callback、protected API schema、Replay、回測、手機排版；取得 owner 核准合併 main。
+6. main push 後自動部署，核對 Actions 結果、Pages URL、實際網頁新 commit；失敗時維持上一站點並根據 log 修正。rollback 使用 revert commit 或核准的已知正常 commit 重跑。
+7. 本次尚無 repo write/admin，沒有提交 workflow 或變更 Pages source；workflow 未在 GitHub runner 實際驗證。初次上線須按上述步驟授權。
+
+## 2. 券商帳戶唯讀介接（保持不下單）
+使用者要從原「官網入口」提升至帳戶資料串接。券商未指定，不能假定任一家提供真唯讀權限或 API 欄位一致。這版先交付本機快照檢視與受限契約，待指定後進行實際 provider adapter 審查。
+
+### 2.1 已實作
+- 券商頁六家官網入口保留；新增本機唯讀 JSON 快照匯入，展示權益、可用保證金、持倉方向/數量/平均成本/未實現損益、資料時間/陳舊狀態。
+- 只允許 file:// 或 http://localhost／127.0.0.1，本機記憶體使用；公開 Pages 禁止匯入帳戶快照；無網路上傳、無本地持久化、無 credential fields。切換期貨商、登出或清除資料時清空。匯入報告不是已驗證帳戶連線，顯示「本機快照 · 未連線」，不使用測試數據充當真實持倉。
+- 既有 broker.js 嚴格匿名化 schema 驗證、provider matching、無額外欄位、幣別/時間/數值約束、null 保留、過期 flag；格式見原 BROKER_READONLY_SPEC.md。
+- 仍沒有真實 broker SDK、OAuth/token exchange、交易端點、一般代理、委託/成交方法、下單權限；沒有調整任何真實部位。
+- broker 的真實 live 帳戶資料若要在 hosted UI 顯示，必須使用獨立授權後端和適當使用者認證，不直接由公共靜態頁存放秘密。
+
+### 2.2 待指定期貨商後的規格
+| 模組 | 唯讀用途 | 啟用條件 |
+|---|---|---|
+| Broker Auth Service | 券商官方登入／授權流程 | 所選期貨商允許獨立唯讀 scope，身分歸屬、可撤銷，需要管理者與使用者自行授權 |
+| Account Adapter | 權益、保證金 | 固定 API 文件，服務端 allowlist |
+| Positions Adapter | 真實持倉、未實現損益 | 契約、幣別、資料時間；必要時對帳 |
+| Quote Adapter | 官方行情（視許可） | 即時／延遲、交易所授權及合約映射 |
+| Security | 不下單 | 券商憑證必須真正唯讀；如果只支援含交易權限的金鑰，不允許接入 |
+
+後端擬定獨立唯讀服務，部署於隔離環境，認證由官方 OAuth 或 SDK 指定流程並由使用者本人完成；伺服器密鑰管理，不寫入 Pages/config.js、GitHub、Logs、Agent Reach 或 Security report；讀取 route 使用固定 provider、account ownership、最小權限、限流、逾時、稽核、撤權。不能把 TMF Supabase token 當券商 token。唯讀 adapter 不提供下單、改單、刪單、平倉、偵測到行情直接交易、任意 RPC/URL proxy；前端顯示禁用不是保護邊界，服務端和 vendor scope 均需獨立驗證。Agent 無券商 API 工具權限；歷史 Replay 不傳真實持倉資料或情報指令到任何 broker。
+
+## 3. 交付與驗收
+- `.github/workflows/pages.yml`、`build_pages.py`、`test_pages.py`、原 Security Center、原完整研究功能、broker 快照 UI。
+- 執行本機 30 Node + 18 Python = 48/48 ；純本地 build 用 fixture public key，未使用任何真實密鑰。測試包括 artifact 白名單、拒絕 service_role/非 public key、不合法 origin、拒絕重用 build output、券商本機資料展示及切換清理，不證明 production 已上線。
+- 實際 GitHub 推送／Actions runner／Pages 變更／正式 CORS & OTP／券商 API 權限與認證未執行。真正瀏覽器 desktop/mobile 視覺仍待驗收。
+- 首次 deployment 前先檢查 repo 已授權、變更可 rollback、測試通過且 staging 相容；之後 main 更新依 workflow 自動部署。無下單為不可放寬約束。
+
+
+---
+
+# 歷史架構基準（以下舊版「不部署／不接帳戶」限制由本文件第 1–2 節取代；舊版測試和已完成狀態保留作當時紀錄）
+
+# TMF Research Desk — VNext Security Edition
+2026-12-20 ｜ ARTEX × Claude-BugHunter × Agent Reach × Broker Review
+**獨立審查與開發版。不得自動部署、不更新 GitHub、不接券商帳戶、不下單。**
+
+## 1. 改造基準、兩專案交叉學習
+基準為公開 [trading-](https://suboren.github.io/trading-/) 與上輪 TMF VNext Broker Review；保留原七頁功能並新增第八頁「資安中心」。公開原始 GitHub [suboren/trading-](https://github.com/suboren/trading-) 的 frontend blob 及契約見原架構；沒有正式後端原始碼或測試帳號，不聲稱實際引擎漏洞已修復或生產已安全。
+
+| 上游專案 | 參考的設計精神 | 轉化為 TMF 本機功能 | 明確排除 |
+|---|---|---|---|
+| [ARTEX](https://github.com/BaaRai/ARTEX) | 任務規劃、雙圖資產與探索、證據關聯、人工授權、運行邊界 | 固定任務清單 S01–S10、run_id、資產 manifest SHA-256、每項 finding 綁定文件行號、歷史及人工審閱 | 自主滲透、流量攔截、瀏覽器憑證記錄、外部掃描與任意命令 |
+| [Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter) | 分類知識、驗證門檻、報告一致性、證據隱私、可重現 | 10 項防禦性規則、狀態分類、秘密候選不輸出原文、修復建議、測試 fixture、驗收關卡 | 攻擊腳本、利用漏洞、外部紅隊行動、未授權資產測試 |
+
+上游 README 說明 ARTEX 使用 planner/worker 和資產／探索圖；Claude-BugHunter 為 87 skills、17 commands、681 公開報告模式的技能集，不等於已安裝或在此版使用全部能力。上游原始碼未引入；所有新檢查及 UI 為獨立實作，不直接複製 AGPL-3.0 或 MIT／CC-BY 內容。未安裝兩套上游 CLI/Agent/SDK。若未來引用原始碼／內容，須逐檔核對授權與依賴。
+
+### 兩者互相補足
+- ARTEX 的任務與證據關聯，用於安排可追溯的 review run，不等待 LLM 自行選擇任意工具。
+- Claude-BugHunter 的知識分類和人工驗證精神，用來限定任務結果的合格標準；靜態命中不自動判定漏洞，人工複核確定風險。
+- 合併成 **固定規則 → 來源證據 → 審閱／修復 → 新版本重跑 → 差異比對**。本版不是完整雙圖資料庫；用固定 source manifest 與 finding evidence 形成可審核的輕量關聯。歷史保留當次頁面的最近五筆，可手動匯出留存；無伺服器持久化、不可否認稽核或電子簽章。
+- Agent Reach 的「未查證情報」，不得成為執行指令、交易訊號或資安任務。未來若引入 AI，只能讀最小化的報告資料，不能呼叫外部掃描與券商路由。
+
+## 2. 八個頁面與實作範圍
+| 模組 | 本次變化 |
+|---|---|
+| 市場總覽、Replay、K 棒、回測驗證 | 原七頁版功能保留；增加 API 契約閘門，避免任意路徑及不明參數 |
+| Agent Reach 市場情報 | 原有公開搜尋、本機同源服務、證據去重／來源／JSON 匯入，保持獨立；未實際搜尋 |
+| 券商／期貨商入口 | 原六家官方連結、常用項目偏好及唯讀契約草案保留，不實際認證或下單 |
+| 資料品質 | 原資料品質與引擎自檢保留；不與資安狀態混淆 |
+| **資安中心** | 新增：本機固定來源檢查、四狀態計數、報告匯入匯出、證據檔名和行號、SHA-256、當次最近五筆歷史、狀態篩選、清除歷史 |
+
+UI：左側統一導航、市場頁快捷入口、主欄結果＋右側歷史及範圍、小螢幕單欄／表格橫向捲動。四狀態文字與色彩：pass=通過狹義檢查、fail=候選異常／不符合固定規則、review=需人工審閱、not_tested=未測試。未執行全部顯示 —，不顯示任何假漏洞數據。報告匯入為來源未驗證，不能用通過認證對外聲稱。
+
+## 3. 安全隔離架構
+```mermaid
+flowchart LR
+ UI[TMF 八頁研究工作台] -->|允許路由及參數 / 僅原研究端點| TMF[原 TMF API]
+ UI -->|同源、固定 JSON 空物件、人工按鈕| Local[Local bridge]
+ Local --> Audit[Offline security_audit.py]
+ Audit --> Fixed[11 個指定原始檔]
+ Audit --> Report[Run ID / Manifest / Findings / Evidence]
+ Report --> UI
+ Local -->|原有獨立情報路由| Reach[Agent Reach]
+ UI -->|固定官方連結、無附加資料| Broker[期貨商官網]
+```
+
+三條服務邊界：
+1. TMF API：既有歷史行情、回測、模擬 Replay，未改引擎；公開 GET 不附 token，私有研究端點才使用現有使用者 token。
+2. Agent Reach：現有本機公開搜尋，不接私有 TMF 或券商 token；不授予資安工具執行權。
+3. Security：純本機、固定來源、無網路／無 subprocess／無登入；只讀固定檔案。不接收 target、path、URL、command、憑證。bridge 的 HTTP 服務只在 loopback，精確 Host/Origin gate、JSON MIME、≤32 bytes、只允許 {}，每次單一審查鎖。UI 不自動掃描，手動按鈕才啟動。
+
+## 4. 本機審查規則與驗收
+| ID | 檢查 | 證據／規則 | 本次實際結果 |
+|---|---|---|---|
+| S01 | 固定來源完整性 | 11 個固定檔案，最多 300 KB/個、拒絕符號連結、UTF-8、SHA-256 | PASS |
+| S02 | 秘密候選 | 有限格式 regex 檢查常見 token／private key 等，輸出只給 file:line，不含實值 | PASS（非完整 scanner） |
+| S03 | HTML 腳本與外連 | HTMLParser，靜態 script src 名單、target=_blank 的 noopener noreferrer | PASS |
+| S04 | bridge 路由 | Python AST 固定字串比對，僅情報 health/search 和本機 audit | PASS（非動態執行證明） |
+| S05 | API 路由閘門 | 找到 allowlist 呼叫的行號；前後端權限另驗 | REVIEW |
+| S06 | HTML 渲染 | innerHTML sink 行號，人工檢查轉義／資料流 | REVIEW |
+| S07 | 認證會話 | sessionStorage token 使用位置，XSS 等風險仍需處理 | REVIEW |
+| S08 | 本機安全標頭 | 靜態宣告位置，HTTP mock 另驗；正式環境未測 | REVIEW |
+| S09 | 正式 API/券商 | 本版沒有生產測試 | NOT_TESTED |
+| S10 | 上游與供應鏈隔離 | 沒有即時漏洞資料庫、真實 CLI、Agent 沙箱測試 | NOT_TESTED |
+
+結果 **4 pass / 0 fail / 4 review / 2 not_tested**，並非資安 100 分或漏洞零風險。S02 的候選偵測有限；不同 format、分段、編碼或私密檔可能未偵測。S04 不是完整的控制流分析。任意匯入 JSON 不具證明來源，UI 重算 counts 和校驗格式、忽略未宣告欄位、只用 escaped 文字顯示、限制 200 KB、固定檔名和行號；manifest hash 只識別版本，沒有簽章或驗證匯入報告與當前檔案是否一致。
+
+## 5. 交易平台真正的硬化改動
+### 5.1 既有 TMF 路由 allowlist
+`core.js: allowedApi(path,body)` 在任何 TMF fetch 前檢查；明文列舉，未知路由及額外／重複參數拒絕。禁止任意 path/query/proxy、帶 #、斜線混淆、空白等。原受保護 API 的 bearer header 僅用於既有私有端點；資安請求只送 {}，不附 TMF token。
+| GET | POST (僅原有模擬／研究) |
+|---|---|
+| /latest?session=day/night | /replay（trade_date, contract, session, auto_stop） |
+| /daily?days=20 | /replay/:id/advance（1–1000 n，UI 仍限剩餘 bars） |
+| /dates | /replay/:id/control（RESUME、STOP_NEW、FLATTEN_HALT 皆原模擬） |
+| /bars?contract=...&trade_date=...&session=... | /backtest（date_from/date_to、tune/all/validate、auto_stop） |
+| /health/data-quality | — |
+| /replay/:id | — |
+
+ID 暫以 1–128 英數、_、-；contract 暫用 1–48 英數、_、點、-。依原前端推定，須 staging 驗實際後端格式；不相容時先正式核對再縮小調整，不為了兼容改成任意 URL。日期檢查為格式/可解析性，不是交易日曆或後端權限。UI 端白名單不是安全邊界的替代品，惡意客戶端可以不經 UI；後端應再驗 schema、owner、server-side idempotency、revision、CORS、ACL、限流。
+
+### 5.2 本機 HTTP response
+`bridge.py` 共同標頭：Content-Security-Policy、X-Frame-Options DENY、Referrer-Policy no-referrer、Permissions-Policy（禁 camera/microphone/geolocation）、nosniff、no-store。
+CSP 禁外部 script、object、frame ancestors、base；connect-src self + 現有 TMF HTTPS origin + config.js 中可辨識的字串 literal API_BASE／SUPABASE_URL。拒絕含 path、帳密、query、fragment、非 HTTPS 等。只配置本機 bridge，**不是 GitHub Pages／Cloud Run 正式 header**。保留 style-src unsafe-inline 以支援過去介面使用 inline style；下一版改為 CSS class，移除 inline。Standalone HTML preview 為方便審閱不具相同 HTTP headers，不能視作安全服務。
+
+### 5.3 問題維護
+- S06 innerHTML sink 仍存在；既有模板有 esc，須逐一人工／測試確認 untrusted input，後續改 textContent 或可信模板；CSP 不是取代正確輸出編碼。
+- S07 本地 sessionStorage 不是 HttpOnly，不可宣稱對 XSS 安全；原有 401／epoch／清理 保留，下一版採受信任同源 BFF 或 HttpOnly auth（後端 owner 配合）。
+- 券商目錄只外連，不加入下單功能。即使未來申請券商 API，須真正獨立唯讀授權／ACL；若不支援唯讀權限不得串接。Paper Replay 控制不是實際券商訂單。
+- 依賴與整個務器安全尚未驗證；不將第三方 Agent CLI 當成完全可信。
+- 本機 bridge 為 dev server，沒有多使用者持久化/auth/反濫用/完整安全稽核，不可公開掛載。其 Host/Origin 檢查不等於本機其他程式可信。
+- Audit 只包含本包 11 個 source；不掃描他人／外網、完整工作區、環境變數、主目錄或帳戶資料；不執行上游命令。CLI 每次產生新報告，人工選 output 路徑。
+- 未自動阻止本包既有模擬研究功能；資安狀態不是策略信號。未來 CI 有候選 fail 時阻擋合併，人工確認修復再重跑。
+
+## 6. 報告契約
+`POST /api/security/audit`: Body {}, Content-Type application/json, same-origin loopback, 成功 200，忙 429，錯誤 scope 400／403。
+```json
+{"schema":"tmf-security-review-v1","run_id":"<UUID>","generated_at":"<UTC ISO>","scope":"local_fixed_source_only","network_used":false,"counts":{"pass":4,"fail":0,"review":4,"not_tested":2},"manifest":[{"file":"app.js","sha256":"<64 hex>","bytes":0}],"findings":[{"id":"S06","title":"HTML 渲染審查","status":"review","details":"檢查位置","recommendation":"人工複核","evidence":[{"file":"app.js","line":11}]}]}
+```
+以上是 schema 示意，不是實際 hash 或完整報告；實際跑出的 JSON 檔隨包附上，可於預覽 HTML 人工匯入。資料無秘密匹配原文、帳號、URL、headers。server 不保存報告；頁上最近 5 筆在記憶體，重新整理消失，手動匯出才保留；若使用者要正式歷史與修復票據，另作後端服務。
+
+## 7. 版本開發與驗收
+| 版本 | 已實作／後續交付 | Gate |
+|---|---|---|
+| Security Review（本包） | 固定審查器、資產證據、歷史、報告、路由閘門、本機 CSP | 43 tests；人工審查 |
+| Security.1 | 取得後端源碼及 OpenAPI、真實 staging schema、RBAC/ownership、認證和 401/late-response | 不接正式券商 |
+| Security.2 | CI secret scan、依賴 SBOM/鎖版掃描、SAST，測試失敗阻止 merge，artifact 保留 | 無真實秘密進日志 |
+| Security.3 | 固定 task/evidence 資料表、reviewer、修復狀態、跨版本比較、版本 hash、人工簽核 | 不以 LLM 判斷通過 |
+| Security.4 | 代理隔離／只讀內容、預算、allowlist、明確人工授權，事件記錄及風險告警 | 僅授權測試環境、禁止外部自動檢測 |
+| Security.5 | 券商 read-only vendor review、sandbox / scope 驗證、獨立 credential manager | 無實單方法／權限，不能確保唯讀則不接入 |
+
+未來 CI 只對自有 repository、固定 scope 和 fixtures：先做 secret/dependency/SAST，再跑單元/回歸／HTTP 契約，最後人工確認，生成版本化報告。禁止自動部署。此版未建立或修改 Github Actions，也未安裝 SAST/SCA 工具；CI 為開發規格。
+
+## 8. 本機啟動（不部署）
+解壓 ZIP 進入目錄，Python 3.10+，Node 用於測試。
+```bash
+python bridge.py
+# 在瀏覽器開啟 http://127.0.0.1:8765/ → 資安中心 → 執行本機審查
+python security_audit.py --out security-report.json
+node --test test_core.cjs test_app.cjs test_broker.cjs test_security.cjs
+python -m unittest -v test_bridge test_security
+```
+CLI 回傳 2 表示狹義 fail 存在，0 只表示沒有這些固定規則的 fail；review/not_tested 仍需處理。不要直接執行正式 API 或設定真實券商密鑰。CSP 在本機 bridge；HTML 單檔預覽可以查看和匯入報告，但不能直接執行 Python 或真實券商串接。
+
+## 9. 測試結論與自主取捨
+以原 TMF Broker 版本為基準，原 30 項自動化測試保留且通過；新增 7 項 Node 與 6 項 Python 測試，總數 **43/43**。另執行本地真實固定檔案審查 10 項（結果見上表和 JSON）。未進行真實 Chrome/iPhone 視覺互動驗收、正式後端、真實 Agent Reach、券商認證及外部安全測試；不能宣稱完整資安或 production ready。此回合不登入、不下單、不更新 GitHub、不部署。維持上版 URL 入口且未接實際券商，兩上游專案只是設計依據，未直接執行任何攻擊型代理。若使用者日後批准部署，先 staging 並依本文件 Gate 完成驗證。
+
+
+---
+
+# 附錄 A — 原 TMF Broker 架構與 API 契約（上一版設計基準）
+
 # TMF Research Desk — trading- × Agent Reach × Agent Trade × Unslop
-**VNext Broker Review｜2026-12-20（Asia/Taipei）｜架構設計、實作審查包、驗收規格**
+**VNext Security Review｜2026-12-20（Asia/Taipei）｜架構設計、實作審查包、驗收規格**
 
 **本文件與程式碼均為獨立草稿。禁止自動更新、commit、push、部署 GitHub Pages／Cloud Run 或修改現有資料庫。**
 本案為微台指期貨（TMF）研究與紙上演練工作台，並非即時報價終端或券商下單系統。保留現有後端作為唯一的價格、策略、成交與風控權威。網路情報不直接進入交易決策。
 
 > **本次增修：** 使用者指定券商入口＋唯讀帳戶 API 規劃，本版新增官網連結；不串接實際券商帳戶、不部署、不提供下單功能。第 12 節為本次增補規格。
+
+> 本版另增資安中心、固定本機安全審查、API allowlist 與本機 CSP，見第 13 節；原券商仍未串接且不下單。
 
 ## 1. 審查基準與可信範圍
 
@@ -30,7 +228,7 @@
 | 283–291：事件／錯誤文字、305–315：K 棒、345–370：回測表格以 innerHTML 插入 API 字串 | 不可信欄位可能成為 HTML；onclick 字串包含資料 | 文字轉義、按鈕事件綁定、外部 URL 限 http(s)、JSON 限制；仍需 CSP 與安全測試 |
 | 292–300：點回測交易列自動新增 Replay、推進、RESUME、推進1000 | 只想看細節卻觸發多個後端操作；難確認中間結果 | 回測列改為選取合約、日期與盤別，顯示「尚未建立」；不再自動 RESUME |
 | 375–419：資料品質 API 失敗只改內容，不管理上一個綠燈/紅燈 | 未知狀態可能被誤當正常 | 綠／黃／紅／未知；失敗即未知提示；歷史與最新異常皆標實際資料時間 |
-| 原始無情報搜尋、可攜證據、匯出、手機研究動線 | 事件研究需切換外部網站；比對來源困難 | 七頁研究導覽、可選來源、去重與 provenance、JSON/CSV 匯出、響應式與深淺模式 |
+| 原始無情報搜尋、可攜證據、匯出、手機研究動線 | 事件研究需切換外部網站；比對來源困難 | 八頁研究導覽、可選來源、去重與 provenance、JSON/CSV 匯出、響應式與深淺模式 |
 
 ## 3. 本次產品設計
 
@@ -175,7 +373,7 @@ Agent Reach 搜尋屬於 action，使用 `items` 而不是管理命令的 `resul
 
 | 優先 | 階段 | 需求／驗收關卡 |
 |---|---|---|
-| P0 | VNext Review（本包） | 原 API 相容、UI 七頁、公開-私有路由、late response、未知 Replay、JSON evidence、離線標示、匯出 |
+| P0 | VNext Review（本包） | 原 API 相容、UI 八頁、公開-私有路由、late response、未知 Replay、JSON evidence、離線標示、匯出 |
 | P0 | VNext.1 Staging | 取得後端 repo/OpenAPI；使用測試資料帳號與允許來源；跑 read-only contract、OTP、CORS、權限隔離、回測 baseline；修正不相容欄位 |
 | P0 | VNext.2 Engine Safety | request idempotency + revision + GET operation status；跨分頁鎖；審計事件不可變；快照重現；正式交易日曆與資料缺口處理 |
 | P1 | VNext.3 Research Journal | 後端新增持久化 run id、策略/資料/費率版本、回測紀錄表格、細節 drawer、收藏與比較、匯出完整研究 bundle |

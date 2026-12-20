@@ -46,7 +46,7 @@ class HttpTest(unittest.TestCase):
             with urllib.request.urlopen(req,timeout=4) as r:return r.status,r.read()
         except urllib.error.HTTPError as e:return e.code,e.read()
     def test_static_allowlist(self):
-        for path in ("/","/ui.css","/core.js","/broker.js","/app.js","/config.js"):
+        for path in ("/","/ui.css","/core.js","/broker.js","/security.js","/app.js","/config.js"):
             self.assertEqual(self.http(path)[0],200)
         self.assertEqual(self.http("/collect_intel.py")[0],404)
         self.assertEqual(self.http("/",host="evil.example")[0],403)
